@@ -1,0 +1,1 @@
+C:\RevitAss\obj\Debug\RevitGeminiChat.csproj.AssemblyReference.cache

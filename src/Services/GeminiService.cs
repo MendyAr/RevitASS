@@ -134,6 +134,90 @@ namespace RevitGeminiChat
                     type = "object",
                     properties = new { }
                 }
+            },
+            new
+            {
+                name = "getWallOpenings",
+                description = "Gets all openings (doors and windows) in a specific wall. Use when user asks about openings, doors, or windows in a specific wall (e.g., 'show openings in wall 12345', 'what doors are in this wall?', 'פתחים בקיר')",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        wallId = new
+                        {
+                            type = "string",
+                            description = "Wall element ID as string"
+                        },
+                        includeDetails = new
+                        {
+                            type = "boolean",
+                            description = "Include detailed information about each opening (default true)"
+                        }
+                    },
+                    required = new[] { "wallId" }
+                }
+            },
+            new
+            {
+                name = "analyzeWallOpenings",
+                description = "Analyzes openings in all walls or walls on a specific level. Shows which walls have openings and which don't. Use when user asks to analyze openings across multiple walls (e.g., 'analyze wall openings', 'which walls have doors?', 'show me walls without windows', 'נתח פתחים בקירות')",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        levelName = new
+                        {
+                            type = "string",
+                            description = "Optional level name to filter (e.g., 'Level 1', 'L01')"
+                        },
+                        wallFunction = new
+                        {
+                            type = "string",
+                            description = "Optional wall function filter: 'architectural' or 'structural'"
+                        },
+                        includeDetails = new
+                        {
+                            type = "boolean",
+                            description = "Include detailed information (default true)"
+                        }
+                    },
+                    required = new string[] { }
+                }
+            },
+            new
+            {
+                name = "getOpeningsByType",
+                description = "Gets all openings of a specific type (doors or windows) in the project. Use when user asks about all doors or all windows (e.g., 'show all doors', 'list windows', 'כל הדלתות', 'חלונות בפרויקט')",
+                parameters = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        openingType = new
+                        {
+                            type = "string",
+                            description = "Type of opening: 'door' or 'window' (supports Hebrew: 'דלת' or 'חלון')"
+                        },
+                        levelName = new
+                        {
+                            type = "string",
+                            description = "Optional level name to filter"
+                        },
+                        includeDetails = new
+                        {
+                            type = "boolean",
+                            description = "Include detailed information (default true)"
+                        },
+                        limit = new
+                        {
+                            type = "integer",
+                            description = "Maximum number of results (default 50)"
+                        }
+                    },
+                    required = new[] { "openingType" }
+                }
             }
         };
 

@@ -4095,5 +4095,633 @@ namespace RevitGeminiChat
                 return false;
             }
         }
+
+        /// <summary>
+        /// Get all openings (doors and windows) in a specific wall
+        /// </summary>
+        public string GetWallOpenings(string wallId, bool includeDetails = true)
+        {
+            try
+            {
+                var result = new StringBuilder();
+
+                // Find the wall
+                if (!int.TryParse(wallId, out int wallIdInt))
+                {
+                    return $"Error: Invalid wall ID '{wallId}'. Must be a numeric ID.";
+                }
+
+                var wall = _document.GetElement(new ElementId(wallIdInt)) as Wall;
+                if (wall == null)
+                {
+                    return $"Error: Wall with ID {wallId} not found.";
+                }
+
+                result.AppendLine($"OPENINGS IN WALL ID {wallId}:");
+                result.AppendLine($"Wall Type: {GetElementTypeName(wall)}");
+
+                var wallLevelId = wall.LevelId;
+                var wallLevel = wallLevelId != null && wallLevelId != ElementId.InvalidElementId
+                    ? _document.GetElement(wallLevelId) as Level
+                    : null;
+                result.AppendLine($"Level: {wallLevel?.Name ?? "Unknown"}");
+                result.AppendLine();
+
+                // Get wall curve and length for position calculations
+                var wallLocation = wall.Location as LocationCurve;
+                double wallLength = 0;
+                if (wallLocation != null)
+                {
+                    wallLength = wallLocation.Curve.Length * 304.8; // Convert to mm
+                    result.AppendLine($"Wall Length: {wallLength:F0} mm");
+                }
+                result.AppendLine();
+
+                // Collect all doors, windows, and generic openings
+                var doors = new FilteredElementCollector(_document)
+                    .OfCategory(BuiltInCategory.OST_Doors)
+                    .WhereElementIsNotElementType()
+                    .Cast<FamilyInstance>()
+                    .Where(fi => fi.Host?.Id == wall.Id)
+                    .ToList();
+
+                var windows = new FilteredElementCollector(_document)
+                    .OfCategory(BuiltInCategory.OST_Windows)
+                    .WhereElementIsNotElementType()
+                    .Cast<FamilyInstance>()
+                    .Where(fi => fi.Host?.Id == wall.Id)
+                    .ToList();
+
+                // Generic openings (wall openings without doors/windows)
+                var genericOpenings = new List<Opening>();
+                try
+                {
+                    var wallOpenings = wall.FindInserts(true, true, true, true);
+                    foreach (ElementId openingId in wallOpenings)
+                    {
+                        var opening = _document.GetElement(openingId) as Opening;
+                        if (opening != null && opening.IsRectBoundary)
+                        {
+                            genericOpenings.Add(opening);
+                        }
+                    }
+                }
+                catch { }
+
+                int totalOpenings = doors.Count + windows.Count + genericOpenings.Count;
+
+                if (totalOpenings == 0)
+                {
+                    result.AppendLine("✅ No openings found in this wall.");
+                    return result.ToString();
+                }
+
+                result.AppendLine($"SUMMARY: {totalOpenings} opening(s) - {doors.Count} door(s), {windows.Count} window(s), {genericOpenings.Count} generic opening(s)");
+                result.AppendLine();
+
+                // List doors
+                if (doors.Count > 0)
+                {
+                    result.AppendLine($"▶ DOORS ({doors.Count}):");
+                    result.AppendLine();
+
+                    foreach (var door in doors)
+                    {
+                        result.AppendLine($"  • Door ID: {door.Id.Value}");
+
+                        if (includeDetails)
+                        {
+                            result.AppendLine($"    Type: {GetElementTypeName(door)}");
+
+                            // Get door dimensions
+                            var widthParam = door.get_Parameter(BuiltInParameter.DOOR_WIDTH);
+                            var heightParam = door.get_Parameter(BuiltInParameter.DOOR_HEIGHT);
+
+                            if (widthParam != null && heightParam != null)
+                            {
+                                double width = widthParam.AsDouble() * 304.8; // to mm
+                                double height = heightParam.AsDouble() * 304.8; // to mm
+                                result.AppendLine($"    Dimensions: {width:F0}mm (W) x {height:F0}mm (H)");
+                            }
+
+                            // Get position along wall
+                            if (wallLocation != null && door.Location is LocationPoint doorLoc)
+                            {
+                                var wallCurve = wallLocation.Curve;
+                                var doorPoint = doorLoc.Point;
+                                var projection = wallCurve.Project(doorPoint);
+                                if (projection != null)
+                                {
+                                    double distanceFromStart = projection.Parameter * wallCurve.Length * 304.8;
+                                    result.AppendLine($"    Position: {distanceFromStart:F0}mm from wall start");
+                                }
+                            }
+
+                            result.AppendLine();
+                        }
+                    }
+                }
+
+                // List windows
+                if (windows.Count > 0)
+                {
+                    result.AppendLine($"▶ WINDOWS ({windows.Count}):");
+                    result.AppendLine();
+
+                    foreach (var window in windows)
+                    {
+                        result.AppendLine($"  • Window ID: {window.Id.Value}");
+
+                        if (includeDetails)
+                        {
+                            result.AppendLine($"    Type: {GetElementTypeName(window)}");
+
+                            // Get window dimensions
+                            var widthParam = window.get_Parameter(BuiltInParameter.WINDOW_WIDTH);
+                            var heightParam = window.get_Parameter(BuiltInParameter.WINDOW_HEIGHT);
+                            var sillParam = window.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM);
+
+                            if (widthParam != null && heightParam != null)
+                            {
+                                double width = widthParam.AsDouble() * 304.8; // to mm
+                                double height = heightParam.AsDouble() * 304.8; // to mm
+                                result.AppendLine($"    Dimensions: {width:F0}mm (W) x {height:F0}mm (H)");
+
+                                if (sillParam != null)
+                                {
+                                    double sillHeight = sillParam.AsDouble() * 304.8;
+                                    result.AppendLine($"    Sill Height: {sillHeight:F0}mm");
+                                }
+                            }
+
+                            // Get position along wall
+                            if (wallLocation != null && window.Location is LocationPoint winLoc)
+                            {
+                                var wallCurve = wallLocation.Curve;
+                                var winPoint = winLoc.Point;
+                                var projection = wallCurve.Project(winPoint);
+                                if (projection != null)
+                                {
+                                    double distanceFromStart = projection.Parameter * wallCurve.Length * 304.8;
+                                    result.AppendLine($"    Position: {distanceFromStart:F0}mm from wall start");
+                                }
+                            }
+
+                            result.AppendLine();
+                        }
+                    }
+                }
+
+                // List generic openings
+                if (genericOpenings.Count > 0)
+                {
+                    result.AppendLine($"▶ GENERIC OPENINGS ({genericOpenings.Count}):");
+                    result.AppendLine();
+
+                    foreach (var opening in genericOpenings)
+                    {
+                        result.AppendLine($"  • Opening ID: {opening.Id.Value}");
+
+                        if (includeDetails)
+                        {
+                            try
+                            {
+                                var boundary = opening.BoundaryCurves;
+                                if (boundary != null && boundary.Size > 0)
+                                {
+                                    // Try to calculate opening dimensions
+                                    double minX = double.MaxValue, maxX = double.MinValue;
+                                    double minY = double.MaxValue, maxY = double.MinValue;
+                                    double minZ = double.MaxValue, maxZ = double.MinValue;
+
+                                    foreach (Curve curve in boundary)
+                                    {
+                                        var start = curve.GetEndPoint(0);
+                                        var end = curve.GetEndPoint(1);
+
+                                        minX = Math.Min(minX, Math.Min(start.X, end.X));
+                                        maxX = Math.Max(maxX, Math.Max(start.X, end.X));
+                                        minY = Math.Min(minY, Math.Min(start.Y, end.Y));
+                                        maxY = Math.Max(maxY, Math.Max(start.Y, end.Y));
+                                        minZ = Math.Min(minZ, Math.Min(start.Z, end.Z));
+                                        maxZ = Math.Max(maxZ, Math.Max(start.Z, end.Z));
+                                    }
+
+                                    double width = Math.Max(maxX - minX, maxY - minY) * 304.8;  // to mm
+                                    double height = (maxZ - minZ) * 304.8;  // to mm
+
+                                    if (width > 1 && height > 1)
+                                    {
+                                        result.AppendLine($"    Dimensions: {width:F0}mm (W) x {height:F0}mm (H)");
+                                    }
+                                }
+                            }
+                            catch { }
+
+                            result.AppendLine();
+                        }
+                    }
+                }
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error getting wall openings: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Analyze openings in all walls, or walls on a specific level
+        /// </summary>
+        public string AnalyzeWallOpenings(string levelName = null, string wallFunction = null, bool includeDetails = true)
+        {
+            try
+            {
+                var result = new StringBuilder();
+
+                result.AppendLine("WALL OPENINGS ANALYSIS");
+                result.AppendLine("===================");
+
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    result.AppendLine($"Level: {levelName}");
+                }
+                if (!string.IsNullOrEmpty(wallFunction))
+                {
+                    result.AppendLine($"Wall Function: {wallFunction}");
+                }
+                result.AppendLine();
+
+                // Get walls
+                var wallsCollector = new FilteredElementCollector(_document)
+                    .OfClass(typeof(Wall))
+                    .WhereElementIsNotElementType();
+
+                // Filter by level if specified
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    var level = new FilteredElementCollector(_document)
+                        .OfClass(typeof(Level))
+                        .Cast<Level>()
+                        .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
+
+                    if (level == null)
+                    {
+                        return $"Error: Level '{levelName}' not found.";
+                    }
+
+                    wallsCollector = wallsCollector.WherePasses(new ElementLevelFilter(level.Id));
+                }
+
+                var walls = wallsCollector.Cast<Wall>().ToList();
+
+                // Filter by function if specified
+                if (!string.IsNullOrEmpty(wallFunction))
+                {
+                    bool isArchitectural = wallFunction.Equals("architectural", StringComparison.OrdinalIgnoreCase) ||
+                                         wallFunction.Contains("ארכיטקטוני");
+                    bool isStructural = wallFunction.Equals("structural", StringComparison.OrdinalIgnoreCase) ||
+                                      wallFunction.Contains("קונסטרוקט");
+
+                    if (isArchitectural || isStructural)
+                    {
+                        walls = walls.Where(w => IsStructuralWall(w) == isStructural).ToList();
+                    }
+                }
+
+                if (walls.Count == 0)
+                {
+                    result.AppendLine("No walls found matching the criteria.");
+                    return result.ToString();
+                }
+
+                // Analyze each wall by checking inserts directly
+                var wallsWithOpenings = new List<(Wall wall, int doorCount, int windowCount, int genericCount, double length)>();
+                var wallsWithoutOpenings = new List<(Wall wall, double length)>();
+
+                foreach (var wall in walls)
+                {
+                    int doorsInWall = 0;
+                    int windowsInWall = 0;
+                    int genericOpenings = 0;
+
+                    try
+                    {
+                        // Use FindInserts to get all inserts in this wall
+                        var inserts = wall.FindInserts(true, true, true, true);
+
+                        foreach (ElementId insertId in inserts)
+                        {
+                            var insert = _document.GetElement(insertId);
+                            if (insert == null) continue;
+
+                            // Check the category of the insert
+                            var category = insert.Category;
+                            if (category != null)
+                            {
+                                if (category.Id.Value == (int)BuiltInCategory.OST_Doors)
+                                {
+                                    doorsInWall++;
+                                }
+                                else if (category.Id.Value == (int)BuiltInCategory.OST_Windows)
+                                {
+                                    windowsInWall++;
+                                }
+                                else if (insert is Opening)
+                                {
+                                    genericOpenings++;
+                                }
+                            }
+                            else if (insert is Opening)
+                            {
+                                genericOpenings++;
+                            }
+                        }
+                    }
+                    catch { }
+
+                    var wallLocation = wall.Location as LocationCurve;
+                    double wallLength = 0;
+                    if (wallLocation != null)
+                    {
+                        wallLength = wallLocation.Curve.Length * 304.8; // to mm
+                    }
+
+                    int totalOpeningsInWall = doorsInWall + windowsInWall + genericOpenings;
+
+                    if (totalOpeningsInWall > 0)
+                    {
+                        wallsWithOpenings.Add((wall, doorsInWall, windowsInWall, genericOpenings, wallLength));
+                    }
+                    else
+                    {
+                        wallsWithoutOpenings.Add((wall, wallLength));
+                    }
+                }
+
+                // Calculate totals
+                int totalDoors = wallsWithOpenings.Sum(w => w.doorCount);
+                int totalWindows = wallsWithOpenings.Sum(w => w.windowCount);
+                int totalGeneric = wallsWithOpenings.Sum(w => w.genericCount);
+
+                // Summary
+                result.AppendLine($"SUMMARY:");
+                result.AppendLine($"  Total Walls Analyzed: {walls.Count}");
+                result.AppendLine($"  Walls with Openings: {wallsWithOpenings.Count}");
+                result.AppendLine($"  Walls without Openings: {wallsWithoutOpenings.Count}");
+                result.AppendLine($"  Total Doors: {totalDoors}");
+                result.AppendLine($"  Total Windows: {totalWindows}");
+                result.AppendLine($"  Total Generic Openings: {totalGeneric}");
+                result.AppendLine();
+
+                // Walls with openings
+                if (wallsWithOpenings.Count > 0)
+                {
+                    result.AppendLine($"▶ WALLS WITH OPENINGS ({wallsWithOpenings.Count}):");
+                    result.AppendLine();
+
+                    // Sort by total openings count (descending)
+                    var sortedWalls = wallsWithOpenings
+                        .OrderByDescending(w => w.doorCount + w.windowCount + w.genericCount)
+                        .ToList();
+
+                    foreach (var (wall, doorCount, windowCount, genericCount, length) in sortedWalls)
+                    {
+                        int totalOpenings = doorCount + windowCount + genericCount;
+                        result.AppendLine($"  • Wall ID: {wall.Id.Value}");
+
+                        if (includeDetails)
+                        {
+                            result.AppendLine($"    Type: {GetElementTypeName(wall)}");
+
+                            var levelId = wall.LevelId;
+                            var level = levelId != null && levelId != ElementId.InvalidElementId
+                                ? _document.GetElement(levelId) as Level
+                                : null;
+                            result.AppendLine($"    Level: {level?.Name ?? "Unknown"}");
+                            result.AppendLine($"    Length: {length:F0}mm");
+
+                            var openingDetails = new List<string>();
+                            if (doorCount > 0) openingDetails.Add($"{doorCount} door(s)");
+                            if (windowCount > 0) openingDetails.Add($"{windowCount} window(s)");
+                            if (genericCount > 0) openingDetails.Add($"{genericCount} generic opening(s)");
+
+                            result.AppendLine($"    Openings: {totalOpenings} ({string.Join(", ", openingDetails)})");
+
+                            // Calculate opening density
+                            if (length > 0)
+                            {
+                                double openingDensity = totalOpenings / (length / 1000.0); // openings per meter
+                                result.AppendLine($"    Density: {openingDensity:F2} openings/meter");
+                            }
+                        }
+                        else
+                        {
+                            result.AppendLine($"    {totalOpenings} opening(s): {doorCount} door(s), {windowCount} window(s)");
+                        }
+
+                        result.AppendLine();
+                    }
+                }
+
+                // Walls without openings
+                if (wallsWithoutOpenings.Count > 0)
+                {
+                    result.AppendLine($"▶ WALLS WITHOUT OPENINGS ({wallsWithoutOpenings.Count}):");
+                    result.AppendLine();
+
+                    double totalLengthNoOpenings = wallsWithoutOpenings.Sum(w => w.length);
+                    result.AppendLine($"  Total Length: {totalLengthNoOpenings:F0}mm ({totalLengthNoOpenings / 1000:F1}m)");
+                    result.AppendLine();
+
+                    if (includeDetails)
+                    {
+                        // Show first 10 walls without openings
+                        foreach (var (wall, length) in wallsWithoutOpenings.Take(10))
+                        {
+                            result.AppendLine($"  • Wall ID: {wall.Id.Value}");
+                            result.AppendLine($"    Type: {GetElementTypeName(wall)}");
+
+                            var levelId = wall.LevelId;
+                            var level = levelId != null && levelId != ElementId.InvalidElementId
+                                ? _document.GetElement(levelId) as Level
+                                : null;
+                            result.AppendLine($"    Level: {level?.Name ?? "Unknown"}");
+                            result.AppendLine($"    Length: {length:F0}mm");
+                            result.AppendLine();
+                        }
+
+                        if (wallsWithoutOpenings.Count > 10)
+                        {
+                            result.AppendLine($"  ... and {wallsWithoutOpenings.Count - 10} more walls");
+                            result.AppendLine();
+                        }
+                    }
+                }
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error analyzing wall openings: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Get all openings (doors or windows) by type, optionally filtered by level
+        /// </summary>
+        public string GetOpeningsByType(string openingType, string levelName = null, bool includeDetails = true, int limit = 50)
+        {
+            try
+            {
+                var result = new StringBuilder();
+
+                bool isDoor = openingType.Equals("door", StringComparison.OrdinalIgnoreCase) ||
+                            openingType.Equals("doors", StringComparison.OrdinalIgnoreCase) ||
+                            openingType.Contains("דלת");
+
+                bool isWindow = openingType.Equals("window", StringComparison.OrdinalIgnoreCase) ||
+                              openingType.Equals("windows", StringComparison.OrdinalIgnoreCase) ||
+                              openingType.Contains("חלון");
+
+                if (!isDoor && !isWindow)
+                {
+                    return $"Error: Invalid opening type '{openingType}'. Must be 'door' or 'window'.";
+                }
+
+                string typeLabel = isDoor ? "DOORS" : "WINDOWS";
+                BuiltInCategory category = isDoor ? BuiltInCategory.OST_Doors : BuiltInCategory.OST_Windows;
+
+                result.AppendLine($"{typeLabel} IN PROJECT");
+                result.AppendLine("===================");
+
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    result.AppendLine($"Level: {levelName}");
+                }
+                result.AppendLine();
+
+                // Get openings
+                var openingsCollector = new FilteredElementCollector(_document)
+                    .OfCategory(category)
+                    .WhereElementIsNotElementType();
+
+                // Filter by level if specified
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    var level = new FilteredElementCollector(_document)
+                        .OfClass(typeof(Level))
+                        .Cast<Level>()
+                        .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
+
+                    if (level == null)
+                    {
+                        return $"Error: Level '{levelName}' not found.";
+                    }
+
+                    openingsCollector = openingsCollector.WherePasses(new ElementLevelFilter(level.Id));
+                }
+
+                var openings = openingsCollector.Cast<FamilyInstance>().ToList();
+
+                if (openings.Count == 0)
+                {
+                    result.AppendLine($"No {typeLabel.ToLower()} found.");
+                    return result.ToString();
+                }
+
+                // Group by type
+                var groupedByType = openings.GroupBy(o => GetElementTypeName(o));
+
+                result.AppendLine($"SUMMARY:");
+                result.AppendLine($"  Total {typeLabel}: {openings.Count}");
+                result.AppendLine($"  Types: {groupedByType.Count()}");
+                result.AppendLine();
+
+                // Group by host wall
+                var withHost = openings.Where(o => o.Host != null).ToList();
+                var withoutHost = openings.Where(o => o.Host == null).ToList();
+
+                result.AppendLine($"  Hosted in Walls: {withHost.Count}");
+                result.AppendLine($"  Not Hosted: {withoutHost.Count}");
+                result.AppendLine();
+
+                // Show by type
+                result.AppendLine($"▶ BY TYPE:");
+                result.AppendLine();
+
+                foreach (var typeGroup in groupedByType.OrderByDescending(g => g.Count()))
+                {
+                    result.AppendLine($"  • {typeGroup.Key}: {typeGroup.Count()} instance(s)");
+
+                    if (includeDetails)
+                    {
+                        int shown = 0;
+                        foreach (var opening in typeGroup.Take(5))
+                        {
+                            result.AppendLine($"    - ID: {opening.Id.Value}");
+
+                            var host = opening.Host as Wall;
+                            if (host != null)
+                            {
+                                result.AppendLine($"      Host Wall: {host.Id.Value} ({GetElementTypeName(host)})");
+                            }
+                            else
+                            {
+                                result.AppendLine($"      Host Wall: None (orphaned)");
+                            }
+
+                            var openingLevelId = opening.LevelId;
+                            var openingLevel = openingLevelId != null && openingLevelId != ElementId.InvalidElementId
+                                ? _document.GetElement(openingLevelId) as Level
+                                : null;
+                            result.AppendLine($"      Level: {openingLevel?.Name ?? "Unknown"}");
+
+                            shown++;
+                        }
+
+                        if (typeGroup.Count() > 5)
+                        {
+                            result.AppendLine($"    ... and {typeGroup.Count() - 5} more");
+                        }
+
+                        result.AppendLine();
+                    }
+                }
+
+                // Show orphaned openings if any
+                if (withoutHost.Count > 0)
+                {
+                    result.AppendLine($"⚠️ ORPHANED {typeLabel} (NOT HOSTED IN WALLS):");
+                    result.AppendLine();
+
+                    foreach (var orphan in withoutHost.Take(10))
+                    {
+                        result.AppendLine($"  • ID: {orphan.Id.Value}");
+                        result.AppendLine($"    Type: {GetElementTypeName(orphan)}");
+
+                        var orphanLevelId = orphan.LevelId;
+                        var orphanLevel = orphanLevelId != null && orphanLevelId != ElementId.InvalidElementId
+                            ? _document.GetElement(orphanLevelId) as Level
+                            : null;
+                        result.AppendLine($"    Level: {orphanLevel?.Name ?? "Unknown"}");
+                        result.AppendLine();
+                    }
+
+                    if (withoutHost.Count > 10)
+                    {
+                        result.AppendLine($"  ... and {withoutHost.Count - 10} more orphaned {typeLabel.ToLower()}");
+                        result.AppendLine();
+                    }
+                }
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error getting openings by type: {ex.Message}";
+            }
+        }
     }
 }

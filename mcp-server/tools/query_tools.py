@@ -422,5 +422,77 @@ QUERY_TOOLS = [
             },
             "required": ["analysisType"]
         }
+    },
+    {
+        "name": "getWallOpenings",
+        "description": "Gets all openings (doors and windows) in a specific wall. Shows details about each opening including dimensions, position along wall, and type. Use when user asks about openings, doors, or windows in a specific wall (e.g., 'show openings in wall 12345', 'what doors are in this wall?', 'פתחים בקיר', 'מה יש בקיר הזה')",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "wallId": {
+                    "type": "string",
+                    "description": "Wall element ID as string"
+                },
+                "includeDetails": {
+                    "type": "boolean",
+                    "description": "Include detailed information about each opening including dimensions and position (default true)",
+                    "default": True
+                }
+            },
+            "required": ["wallId"]
+        }
+    },
+    {
+        "name": "analyzeWallOpenings",
+        "description": "Comprehensive analysis of openings in all walls or walls on a specific level. Shows which walls have openings, which don't, opening density, and statistics. Use when user asks to analyze openings across multiple walls (e.g., 'analyze wall openings', 'which walls have doors?', 'show me walls without windows', 'נתח פתחים בקירות', 'אילו קירות יש להם דלתות', 'קירות ללא חלונות')",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "levelName": {
+                    "type": "string",
+                    "description": "Optional level name to filter walls (e.g., 'Level 1', 'L01', 'קומה 2')"
+                },
+                "wallFunction": {
+                    "type": "string",
+                    "description": "Optional wall function filter: 'architectural' for partitions, 'structural' for load-bearing/concrete walls",
+                    "enum": ["architectural", "structural"]
+                },
+                "includeDetails": {
+                    "type": "boolean",
+                    "description": "Include detailed information about each wall including opening density and positions (default true)",
+                    "default": True
+                }
+            },
+            "required": []
+        }
+    },
+    {
+        "name": "getOpeningsByType",
+        "description": "Gets all openings of a specific type (doors or windows) in the project with filtering options. Groups by type, shows hosted vs orphaned openings, and provides statistics. Use when user asks about all doors or all windows (e.g., 'show all doors', 'list windows', 'כל הדלתות', 'חלונות בפרויקט', 'דלתות בקומה 2')",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "openingType": {
+                    "type": "string",
+                    "description": "Type of opening: 'door' or 'window' (also supports Hebrew: 'דלת' or 'חלון')",
+                    "enum": ["door", "doors", "window", "windows", "דלת", "דלתות", "חלון", "חלונות"]
+                },
+                "levelName": {
+                    "type": "string",
+                    "description": "Optional level name to filter results (e.g., 'Level 1', 'קומה 3')"
+                },
+                "includeDetails": {
+                    "type": "boolean",
+                    "description": "Include detailed information about each opening and its host wall (default true)",
+                    "default": True
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum number of results to return (default 50)",
+                    "default": 50
+                }
+            },
+            "required": ["openingType"]
+        }
     }
 ]

@@ -258,6 +258,30 @@ namespace RevitGeminiChat.Commands
                         args["angle"]?.ToObject<double>() ?? 0
                     );
 
+                case "getWallOpenings":
+                    var contextProvider = new RevitContextProvider(_uidoc.Document, _uidoc);
+                    return contextProvider.GetWallOpenings(
+                        args["wallId"]?.ToString(),
+                        args["includeDetails"]?.ToObject<bool>() ?? true
+                    );
+
+                case "analyzeWallOpenings":
+                    contextProvider = new RevitContextProvider(_uidoc.Document, _uidoc);
+                    return contextProvider.AnalyzeWallOpenings(
+                        args["levelName"]?.ToString(),
+                        args["wallFunction"]?.ToString(),
+                        args["includeDetails"]?.ToObject<bool>() ?? true
+                    );
+
+                case "getOpeningsByType":
+                    contextProvider = new RevitContextProvider(_uidoc.Document, _uidoc);
+                    return contextProvider.GetOpeningsByType(
+                        args["openingType"]?.ToString(),
+                        args["levelName"]?.ToString(),
+                        args["includeDetails"]?.ToObject<bool>() ?? true,
+                        args["limit"]?.ToObject<int>() ?? 50
+                    );
+
                 default:
                     return $"Error: Unknown command '{request.FunctionName}'";
             }

@@ -582,6 +582,27 @@ namespace RevitGeminiChat
                             args["maxResults"]?.ToObject<int>() ?? 50
                         );
 
+                    case "getWallOpenings":
+                        return _contextProvider.GetWallOpenings(
+                            args["wallId"]?.ToString(),
+                            args["includeDetails"]?.ToObject<bool>() ?? true
+                        );
+
+                    case "analyzeWallOpenings":
+                        return _contextProvider.AnalyzeWallOpenings(
+                            args["levelName"]?.ToString(),
+                            args["wallFunction"]?.ToString(),
+                            args["includeDetails"]?.ToObject<bool>() ?? true
+                        );
+
+                    case "getOpeningsByType":
+                        return _contextProvider.GetOpeningsByType(
+                            args["openingType"]?.ToString(),
+                            args["levelName"]?.ToString(),
+                            args["includeDetails"]?.ToObject<bool>() ?? true,
+                            args["limit"]?.ToObject<int>() ?? 50
+                        );
+
                     // Command functions - execute via Idling event (write operations)
                     // These run asynchronously and return when Revit processes them
                     case "createWall":

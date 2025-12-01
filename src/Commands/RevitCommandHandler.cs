@@ -1,0 +1,266 @@
+using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
+using Newtonsoft.Json.Linq;
+using System;
+using System.Collections.Concurrent;
+using System.Threading.Tasks;
+
+namespace RevitGeminiChat.Commands
+{
+    /// <summary>
+    /// Request for executing a command in Revit
+    /// </summary>
+    public class CommandRequest
+    {
+        public string FunctionName { get; set; }
+        public JObject Arguments { get; set; }
+        public TaskCompletionSource<string> TaskCompletion { get; set; }
+    }
+
+    /// <summary>
+    /// Command handler using Idling event for faster execution.
+    /// Idling event is called frequently when Revit is idle, making it much faster
+    /// than ExternalEvent which requires explicit scheduling.
+    /// </summary>
+    public class RevitCommandHandler
+    {
+        private readonly UIDocument _uidoc;
+        private readonly CommandExecutor _executor;
+        private readonly ConcurrentQueue<CommandRequest> _pendingRequests;
+        private UIApplication _uiApp;
+        private bool _isRegistered;
+
+        public RevitCommandHandler(UIDocument uidoc)
+        {
+            _uidoc = uidoc ?? throw new ArgumentNullException(nameof(uidoc));
+            _executor = new CommandExecutor(uidoc);
+            _pendingRequests = new ConcurrentQueue<CommandRequest>();
+            _isRegistered = false;
+        }
+
+        /// <summary>
+        /// Register the Idling event handler with UIApplication
+        /// </summary>
+        public void RegisterIdlingHandler(UIApplication uiApp)
+        {
+            if (_isRegistered) return;
+
+            _uiApp = uiApp;
+            _uiApp.Idling += OnIdling;
+            _isRegistered = true;
+        }
+
+        /// <summary>
+        /// Unregister the Idling event handler
+        /// </summary>
+        public void UnregisterIdlingHandler()
+        {
+            if (!_isRegistered || _uiApp == null) return;
+
+            _uiApp.Idling -= OnIdling;
+            _isRegistered = false;
+        }
+
+        /// <summary>
+        /// Execute a command asynchronously using the Idling event
+        /// </summary>
+        public Task<string> ExecuteCommandAsync(string functionName, JObject arguments)
+        {
+            var tcs = new TaskCompletionSource<string>();
+            var request = new CommandRequest
+            {
+                FunctionName = functionName,
+                Arguments = arguments,
+                TaskCompletion = tcs
+            };
+
+            _pendingRequests.Enqueue(request);
+            return tcs.Task;
+        }
+
+        /// <summary>
+        /// Called by Revit when it's idle - process pending requests
+        /// </summary>
+        private void OnIdling(object sender, IdlingEventArgs e)
+        {
+            // Process one request per idle cycle to keep Revit responsive
+            if (_pendingRequests.TryDequeue(out var request))
+            {
+                try
+                {
+                    string result = ExecuteRequest(request);
+                    request.TaskCompletion.TrySetResult(result);
+                }
+                catch (Exception ex)
+                {
+                    request.TaskCompletion.TrySetResult($"Error: {ex.Message}");
+                }
+
+                // If more requests are pending, ask Revit to call Idling again immediately
+                if (_pendingRequests.Count > 0)
+                {
+                    e.SetRaiseWithoutDelay();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Execute a single command request
+        /// </summary>
+        private string ExecuteRequest(CommandRequest request)
+        {
+            var args = request.Arguments;
+
+            switch (request.FunctionName)
+            {
+                case "createWall":
+                    return _executor.CreateWall(
+                        args["gridStart"]?.ToString(),
+                        args["gridEnd"]?.ToString(),
+                        args["levelName"]?.ToString(),
+                        args["height"]?.ToObject<double?>(),
+                        args["baseLevelName"]?.ToString(),
+                        args["topLevelName"]?.ToString(),
+                        args["wallType"]?.ToString(),
+                        args["startPoint"]?.ToString(),
+                        args["endPoint"]?.ToString()
+                    );
+
+                case "modifyElementParameter":
+                    return _executor.ModifyElementParameter(
+                        args["elementId"]?.ToString(),
+                        args["parameterName"]?.ToString(),
+                        args["newValue"]?.ToString()
+                    );
+
+                case "deleteElement":
+                    return _executor.DeleteElement(
+                        args["elementId"]?.ToString()
+                    );
+
+                case "moveElement":
+                    return _executor.MoveElement(
+                        args["elementId"]?.ToString(),
+                        args["deltaX"]?.ToObject<double>() ?? 0,
+                        args["deltaY"]?.ToObject<double>() ?? 0,
+                        args["deltaZ"]?.ToObject<double>() ?? 0
+                    );
+
+                case "createDoor":
+                    return _executor.CreateDoor(
+                        args["wallId"]?.ToString(),
+                        args["positionAlongWall"]?.ToObject<double>() ?? 0,
+                        args["levelName"]?.ToString(),
+                        args["doorType"]?.ToString()
+                    );
+
+                case "createWindow":
+                    return _executor.CreateWindow(
+                        args["wallId"]?.ToString(),
+                        args["positionAlongWall"]?.ToObject<double>() ?? 0,
+                        args["sillHeight"]?.ToObject<double>() ?? 900,
+                        args["levelName"]?.ToString(),
+                        args["windowType"]?.ToString()
+                    );
+
+                case "createFloor":
+                    return _executor.CreateFloor(
+                        args["levelName"]?.ToString(),
+                        args["boundaryPoints"]?.ToString(),
+                        args["floorType"]?.ToString()
+                    );
+
+                case "createRoom":
+                    return _executor.CreateRoom(
+                        args["levelName"]?.ToString(),
+                        args["x"]?.ToObject<double>() ?? 0,
+                        args["y"]?.ToObject<double>() ?? 0,
+                        args["roomName"]?.ToString(),
+                        args["roomNumber"]?.ToString()
+                    );
+
+                case "deleteElementsByFilter":
+                    return _executor.DeleteElementsByFilter(
+                        args["categoryName"]?.ToString(),
+                        args["levelName"]?.ToString(),
+                        args["wallFunction"]?.ToString(),
+                        args["dryRun"]?.ToObject<bool>() ?? true
+                    );
+
+                case "createColumn":
+                    return _executor.CreateColumn(
+                        args["gridX"]?.ToString(),
+                        args["gridY"]?.ToString(),
+                        args["baseLevelName"]?.ToString(),
+                        args["topLevelName"]?.ToString(),
+                        args["columnType"]?.ToString()
+                    );
+
+                case "createBeam":
+                    return _executor.CreateBeam(
+                        args["startGridX"]?.ToString(),
+                        args["startGridY"]?.ToString(),
+                        args["endGridX"]?.ToString(),
+                        args["endGridY"]?.ToString(),
+                        args["levelName"]?.ToString(),
+                        args["beamType"]?.ToString()
+                    );
+
+                case "createCeiling":
+                    return _executor.CreateCeiling(
+                        args["levelName"]?.ToString(),
+                        args["boundaryPoints"]?.ToString(),
+                        args["ceilingType"]?.ToString(),
+                        args["heightOffset"]?.ToObject<double>() ?? 2700
+                    );
+
+                case "createGrid":
+                    return _executor.CreateGrid(
+                        args["gridName"]?.ToString(),
+                        args["startX"]?.ToObject<double>() ?? 0,
+                        args["startY"]?.ToObject<double>() ?? 0,
+                        args["endX"]?.ToObject<double>() ?? 0,
+                        args["endY"]?.ToObject<double>() ?? 0
+                    );
+
+                case "createLevel":
+                    return _executor.CreateLevel(
+                        args["levelName"]?.ToString(),
+                        args["elevation"]?.ToObject<double>() ?? 0
+                    );
+
+                case "deleteElementsBetweenGrids":
+                    return _executor.DeleteElementsBetweenGrids(
+                        args["gridName1"]?.ToString(),
+                        args["gridName2"]?.ToString(),
+                        args["categoryName"]?.ToString(),
+                        args["levelName"]?.ToString(),
+                        args["dryRun"]?.ToObject<bool>() ?? true
+                    );
+
+                case "copyElement":
+                    return _executor.CopyElement(
+                        args["elementId"]?.ToString(),
+                        args["deltaX"]?.ToObject<double>() ?? 0,
+                        args["deltaY"]?.ToObject<double>() ?? 0,
+                        args["deltaZ"]?.ToObject<double>() ?? 0
+                    );
+
+                case "copyElementToLevel":
+                    return _executor.CopyElementToLevel(
+                        args["elementId"]?.ToString(),
+                        args["targetLevelName"]?.ToString()
+                    );
+
+                case "rotateElement":
+                    return _executor.RotateElement(
+                        args["elementId"]?.ToString(),
+                        args["angle"]?.ToObject<double>() ?? 0
+                    );
+
+                default:
+                    return $"Error: Unknown command '{request.FunctionName}'";
+            }
+        }
+    }
+}

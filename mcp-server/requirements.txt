@@ -1,13 +1,8 @@
 # Core dependencies
 google-generativeai>=0.3.0
-fastapi>=0.104.0
-uvicorn[standard]>=0.24.0
 websockets>=12.0
 pydantic>=2.5.0
 
 # Data & Utils
 python-dotenv>=1.0.0
 pydantic-settings>=2.1.0
-
-# Development
-pytest>=7.4.0

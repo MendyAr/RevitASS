@@ -167,7 +167,7 @@ namespace RevitGeminiChat
 
             try
             {
-                while (_webSocket.State == WebSocketState.Open && !_cancellationTokenSource.Token.IsCancellationRequested)
+                while (!_isDisposed && _webSocket?.State == WebSocketState.Open && !_cancellationTokenSource.Token.IsCancellationRequested)
                 {
                     var stringBuilder = new StringBuilder();
 
@@ -181,34 +181,61 @@ namespace RevitGeminiChat
 
                         if (result.MessageType == WebSocketMessageType.Close)
                         {
-                            await _webSocket.CloseAsync(
-                                WebSocketCloseStatus.NormalClosure,
-                                string.Empty,
-                                CancellationToken.None
-                            );
-                            Disconnected?.Invoke(this, EventArgs.Empty);
+                            if (!_isDisposed)
+                            {
+                                try
+                                {
+                                    await _webSocket.CloseAsync(
+                                        WebSocketCloseStatus.NormalClosure,
+                                        string.Empty,
+                                        CancellationToken.None
+                                    );
+                                }
+                                catch
+                                {
+                                    // Ignore close errors
+                                }
+                                Disconnected?.Invoke(this, EventArgs.Empty);
+                            }
                             return;
                         }
 
                         stringBuilder.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
                     }
-                    while (!result.EndOfMessage);
+                    while (!result.EndOfMessage && !_isDisposed);
 
-                    string message = stringBuilder.ToString();
-                    MessageReceived?.Invoke(this, message);
+                    if (!_isDisposed)
+                    {
+                        string message = stringBuilder.ToString();
+                        MessageReceived?.Invoke(this, message);
+                    }
                 }
             }
             catch (OperationCanceledException)
             {
                 // Normal cancellation
             }
+            catch (WebSocketException)
+            {
+                // WebSocket was closed or aborted
+            }
+            catch (ObjectDisposedException)
+            {
+                // Object was disposed during operation
+            }
             catch (Exception ex)
             {
-                Error?.Invoke(this, ex);
+                if (!_isDisposed)
+                {
+                    Error?.Invoke(this, ex);
+                }
             }
             finally
             {
-                Disconnected?.Invoke(this, EventArgs.Empty);
+                if (!_isDisposed)
+                {
+                    Disconnected?.Invoke(this, EventArgs.Empty);
+                }
             }
         }
 
@@ -217,21 +244,41 @@ namespace RevitGeminiChat
         /// </summary>
         public async Task DisconnectAsync()
         {
-            if (_webSocket?.State == WebSocketState.Open)
+            if (_isDisposed)
+                return;
+
+            try
             {
-                try
+                // Cancel the receive loop first
+                _cancellationTokenSource?.Cancel();
+
+                // Wait a bit for the receive loop to stop
+                if (_receiveTask != null)
                 {
-                    _cancellationTokenSource.Cancel();
+                    try
+                    {
+                        await Task.WhenAny(_receiveTask, Task.Delay(1000));
+                    }
+                    catch
+                    {
+                        // Ignore timeout
+                    }
+                }
+
+                // Close the WebSocket if still open
+                if (_webSocket?.State == WebSocketState.Open)
+                {
+                    using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                     await _webSocket.CloseAsync(
                         WebSocketCloseStatus.NormalClosure,
                         "Client disconnecting",
-                        CancellationToken.None
+                        closeTimeout.Token
                     );
                 }
-                catch
-                {
-                    // Ignore errors during disconnect
-                }
+            }
+            catch
+            {
+                // Ignore errors during disconnect
             }
         }
 

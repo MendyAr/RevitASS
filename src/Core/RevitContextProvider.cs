@@ -1407,6 +1407,998 @@ namespace RevitGeminiChat
         }
 
         /// <summary>
+        /// Calculates the total volume of elements by category
+        /// Supports: Columns, Floors, Walls, Beams (Structural Framing)
+        /// </summary>
+        public string CalculateElementVolume(string categoryName, string levelName = null, string wallFunction = null, bool includeDetails = true)
+        {
+            try
+            {
+                var result = new StringBuilder();
+                string levelInfo = !string.IsNullOrEmpty(levelName) ? $" on level '{levelName}'" : "";
+
+                // Normalize category name
+                BuiltInCategory builtInCategory;
+                string displayCategoryName;
+
+                switch (categoryName.ToLower())
+                {
+                    case "columns":
+                    case "structural columns":
+                    case "עמודים":
+                        builtInCategory = BuiltInCategory.OST_StructuralColumns;
+                        displayCategoryName = "Structural Columns (עמודים)";
+                        break;
+
+                    case "floors":
+                    case "רצפות":
+                        builtInCategory = BuiltInCategory.OST_Floors;
+                        displayCategoryName = "Floors (רצפות)";
+                        break;
+
+                    case "walls":
+                    case "קירות":
+                        builtInCategory = BuiltInCategory.OST_Walls;
+                        displayCategoryName = "Walls (קירות)";
+                        break;
+
+                    case "beams":
+                    case "structural framing":
+                    case "קורות":
+                        builtInCategory = BuiltInCategory.OST_StructuralFraming;
+                        displayCategoryName = "Structural Framing/Beams (קורות)";
+                        break;
+
+                    default:
+                        return $"Error: Unsupported category '{categoryName}'. Supported categories: Columns, Floors, Walls, Beams/Structural Framing";
+                }
+
+                result.AppendLine($"=== VOLUME CALCULATION: {displayCategoryName}{levelInfo} ===");
+                result.AppendLine();
+
+                // Build collector
+                FilteredElementCollector collector = new FilteredElementCollector(_document)
+                    .OfCategory(builtInCategory)
+                    .WhereElementIsNotElementType();
+
+                // Filter by level if specified
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    var level = FindLevelByName(levelName);
+                    if (level == null)
+                    {
+                        return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";
+                    }
+                    collector = collector.WherePasses(new ElementLevelFilter(level.Id));
+                }
+
+                var elements = collector.ToElements();
+
+                if (elements.Count == 0)
+                {
+                    return $"No {displayCategoryName} found{levelInfo}.";
+                }
+
+                // For walls, filter by function type if specified
+                if (builtInCategory == BuiltInCategory.OST_Walls && !string.IsNullOrEmpty(wallFunction))
+                {
+                    var filteredWalls = new List<Element>();
+                    foreach (var elem in elements)
+                    {
+                        if (elem is Wall wall)
+                        {
+                            bool isStructural = IsStructuralWall(wall);
+                            bool include = wallFunction.ToLower() switch
+                            {
+                                "structural" => isStructural,
+                                "architectural" => !isStructural,
+                                _ => true // "all" or unspecified
+                            };
+                            if (include)
+                                filteredWalls.Add(elem);
+                        }
+                    }
+                    elements = filteredWalls;
+
+                    if (elements.Count == 0)
+                    {
+                        return $"No {wallFunction} walls found{levelInfo}.";
+                    }
+
+                    result.AppendLine($"Filter: {wallFunction} walls only");
+                    result.AppendLine();
+                }
+
+                // Calculate volumes
+                double totalVolumeCubicFeet = 0;
+                int elementsWithVolume = 0;
+                int elementsWithoutVolume = 0;
+                var volumeByType = new Dictionary<string, (double volume, int count)>();
+
+                foreach (var elem in elements)
+                {
+                    double elementVolume = GetElementVolume(elem);
+
+                    if (elementVolume > 0)
+                    {
+                        totalVolumeCubicFeet += elementVolume;
+                        elementsWithVolume++;
+
+                        // Group by type
+                        string typeName = GetElementTypeName(elem);
+                        if (volumeByType.ContainsKey(typeName))
+                        {
+                            var (vol, cnt) = volumeByType[typeName];
+                            volumeByType[typeName] = (vol + elementVolume, cnt + 1);
+                        }
+                        else
+                        {
+                            volumeByType[typeName] = (elementVolume, 1);
+                        }
+                    }
+                    else
+                    {
+                        elementsWithoutVolume++;
+                    }
+                }
+
+                // Convert to metric
+                double totalVolumeCubicMeters = totalVolumeCubicFeet * 0.0283168;
+
+                result.AppendLine("=== SUMMARY ===");
+                result.AppendLine($"Total Elements: {elements.Count}");
+                result.AppendLine($"Elements with Volume Data: {elementsWithVolume}");
+                if (elementsWithoutVolume > 0)
+                {
+                    result.AppendLine($"Elements without Volume Data: {elementsWithoutVolume}");
+                }
+                result.AppendLine();
+                result.AppendLine($"📊 TOTAL VOLUME: {totalVolumeCubicMeters:F3} m³ ({totalVolumeCubicFeet:F2} ft³)");
+                result.AppendLine();
+
+                // Detailed breakdown by type
+                if (includeDetails && volumeByType.Count > 0)
+                {
+                    result.AppendLine("=== BREAKDOWN BY TYPE ===");
+                    result.AppendLine();
+
+                    foreach (var kvp in volumeByType.OrderByDescending(x => x.Value.volume))
+                    {
+                        double typeVolumeCubicMeters = kvp.Value.volume * 0.0283168;
+                        double percentage = (kvp.Value.volume / totalVolumeCubicFeet) * 100;
+
+                        result.AppendLine($"▶ {kvp.Key}");
+                        result.AppendLine($"  Count: {kvp.Value.count}");
+                        result.AppendLine($"  Volume: {typeVolumeCubicMeters:F3} m³ ({percentage:F1}%)");
+                        result.AppendLine();
+                    }
+                }
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error calculating volume: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Gets the volume of an element from its Volume parameter or geometry
+        /// </summary>
+        private double GetElementVolume(Element element)
+        {
+            try
+            {
+                // Method 1: Try to get Volume parameter directly
+                var volumeParam = element.LookupParameter("Volume");
+                if (volumeParam != null && volumeParam.HasValue)
+                {
+                    return volumeParam.AsDouble(); // Returns in cubic feet
+                }
+
+                // Method 2: Try built-in parameter
+                var builtInVolumeParam = element.get_Parameter(BuiltInParameter.HOST_VOLUME_COMPUTED);
+                if (builtInVolumeParam != null && builtInVolumeParam.HasValue)
+                {
+                    return builtInVolumeParam.AsDouble();
+                }
+
+                // Method 3: Calculate from geometry
+                var geomOptions = new Options();
+                geomOptions.ComputeReferences = false;
+                geomOptions.DetailLevel = ViewDetailLevel.Coarse;
+
+                var geomElem = element.get_Geometry(geomOptions);
+                if (geomElem != null)
+                {
+                    double totalVolume = 0;
+                    foreach (var geomObj in geomElem)
+                    {
+                        if (geomObj is Solid solid && solid.Volume > 0)
+                        {
+                            totalVolume += solid.Volume;
+                        }
+                        else if (geomObj is GeometryInstance geomInst)
+                        {
+                            var instanceGeom = geomInst.GetInstanceGeometry();
+                            foreach (var instGeomObj in instanceGeom)
+                            {
+                                if (instGeomObj is Solid instSolid && instSolid.Volume > 0)
+                                {
+                                    totalVolume += instSolid.Volume;
+                                }
+                            }
+                        }
+                    }
+                    if (totalVolume > 0)
+                        return totalVolume;
+                }
+
+                return 0;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Finds overlapping/duplicate elements at the same location (clash detection)
+        /// </summary>
+        public string FindOverlappingElements(string categoryName, string levelName = null, double toleranceMm = 10)
+        {
+            try
+            {
+                var result = new StringBuilder();
+                double toleranceFeet = toleranceMm / 304.8; // Convert mm to feet
+                string levelInfo = !string.IsNullOrEmpty(levelName) ? $" on level '{levelName}'" : "";
+
+                var overlaps = new List<(Element elem1, Element elem2, string overlapType, double distance)>();
+
+                // Determine which categories to check
+                var categoriesToCheck = new List<BuiltInCategory>();
+                switch (categoryName.ToLower())
+                {
+                    case "columns":
+                    case "עמודים":
+                        categoriesToCheck.Add(BuiltInCategory.OST_StructuralColumns);
+                        break;
+                    case "walls":
+                    case "קירות":
+                        categoriesToCheck.Add(BuiltInCategory.OST_Walls);
+                        break;
+                    case "beams":
+                    case "קורות":
+                        categoriesToCheck.Add(BuiltInCategory.OST_StructuralFraming);
+                        break;
+                    case "floors":
+                    case "רצפות":
+                        categoriesToCheck.Add(BuiltInCategory.OST_Floors);
+                        break;
+                    case "all":
+                    case "הכל":
+                        categoriesToCheck.Add(BuiltInCategory.OST_StructuralColumns);
+                        categoriesToCheck.Add(BuiltInCategory.OST_Walls);
+                        categoriesToCheck.Add(BuiltInCategory.OST_StructuralFraming);
+                        categoriesToCheck.Add(BuiltInCategory.OST_Floors);
+                        break;
+                    default:
+                        return $"Error: Unsupported category '{categoryName}'. Use: Columns, Walls, Beams, Floors, or All";
+                }
+
+                result.AppendLine($"=== OVERLAP/DUPLICATE DETECTION{levelInfo} ===");
+                result.AppendLine($"Tolerance: {toleranceMm}mm");
+                result.AppendLine();
+
+                foreach (var category in categoriesToCheck)
+                {
+                    var categoryOverlaps = FindOverlapsInCategory(category, levelName, toleranceFeet);
+                    overlaps.AddRange(categoryOverlaps);
+                }
+
+                if (overlaps.Count == 0)
+                {
+                    result.AppendLine("✅ No overlapping or duplicate elements found!");
+                    return result.ToString();
+                }
+
+                result.AppendLine($"⚠️ Found {overlaps.Count} potential overlap(s)/duplicate(s):");
+                result.AppendLine();
+
+                // Group by category
+                var groupedByCategory = overlaps.GroupBy(o => o.elem1.Category?.Name ?? "Unknown");
+
+                foreach (var categoryGroup in groupedByCategory)
+                {
+                    result.AppendLine($"▶ {categoryGroup.Key}: {categoryGroup.Count()} overlap(s)");
+                    result.AppendLine();
+
+                    int count = 0;
+                    foreach (var overlap in categoryGroup)
+                    {
+                        count++;
+                        if (count > 10)
+                        {
+                            result.AppendLine($"  ... and {categoryGroup.Count() - 10} more");
+                            break;
+                        }
+
+                        result.AppendLine($"  {count}. {overlap.overlapType}");
+                        result.AppendLine($"     Element 1: ID {overlap.elem1.Id.Value} - {GetElementTypeName(overlap.elem1)}");
+                        result.AppendLine($"     Element 2: ID {overlap.elem2.Id.Value} - {GetElementTypeName(overlap.elem2)}");
+                        result.AppendLine($"     Distance: {overlap.distance * 304.8:F1}mm");
+                        result.AppendLine();
+                    }
+                }
+
+                result.AppendLine("=== SUMMARY ===");
+                result.AppendLine($"Total overlaps found: {overlaps.Count}");
+                result.AppendLine();
+                result.AppendLine("💡 To fix: Review element IDs above and delete duplicates or move overlapping elements.");
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error finding overlaps: {ex.Message}";
+            }
+        }
+
+        private List<(Element, Element, string, double)> FindOverlapsInCategory(BuiltInCategory category, string levelName, double toleranceFeet)
+        {
+            var overlaps = new List<(Element, Element, string, double)>();
+
+            try
+            {
+                FilteredElementCollector collector = new FilteredElementCollector(_document)
+                    .OfCategory(category)
+                    .WhereElementIsNotElementType();
+
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    var level = FindLevelByName(levelName);
+                    if (level != null)
+                    {
+                        collector = collector.WherePasses(new ElementLevelFilter(level.Id));
+                    }
+                }
+
+                var elements = collector.ToList();
+
+                // Compare each pair of elements
+                for (int i = 0; i < elements.Count; i++)
+                {
+                    for (int j = i + 1; j < elements.Count; j++)
+                    {
+                        var elem1 = elements[i];
+                        var elem2 = elements[j];
+
+                        var overlapResult = CheckElementOverlap(elem1, elem2, toleranceFeet);
+                        if (overlapResult.HasValue)
+                        {
+                            overlaps.Add((elem1, elem2, overlapResult.Value.overlapType, overlapResult.Value.distance));
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Skip this category if error
+            }
+
+            return overlaps;
+        }
+
+        private (string overlapType, double distance)? CheckElementOverlap(Element elem1, Element elem2, double toleranceFeet)
+        {
+            try
+            {
+                // Get locations
+                var loc1 = elem1.Location;
+                var loc2 = elem2.Location;
+
+                if (loc1 == null || loc2 == null)
+                    return null;
+
+                // Point-based elements (columns)
+                if (loc1 is LocationPoint lp1 && loc2 is LocationPoint lp2)
+                {
+                    double distance = lp1.Point.DistanceTo(lp2.Point);
+                    if (distance <= toleranceFeet)
+                    {
+                        if (distance < 0.001) // Nearly exact same point
+                            return ("DUPLICATE - Same location", distance);
+                        else
+                            return ("OVERLAP - Very close", distance);
+                    }
+                }
+                // Curve-based elements (walls, beams)
+                else if (loc1 is LocationCurve lc1 && loc2 is LocationCurve lc2)
+                {
+                    var curve1 = lc1.Curve;
+                    var curve2 = lc2.Curve;
+
+                    // Check if curves are nearly identical (same start and end points)
+                    var start1 = curve1.GetEndPoint(0);
+                    var end1 = curve1.GetEndPoint(1);
+                    var start2 = curve2.GetEndPoint(0);
+                    var end2 = curve2.GetEndPoint(1);
+
+                    // Check if same direction
+                    double distStartStart = start1.DistanceTo(start2);
+                    double distEndEnd = end1.DistanceTo(end2);
+                    double distStartEnd = start1.DistanceTo(end2);
+                    double distEndStart = end1.DistanceTo(start2);
+
+                    // Same direction overlap
+                    if (distStartStart <= toleranceFeet && distEndEnd <= toleranceFeet)
+                    {
+                        double avgDist = (distStartStart + distEndEnd) / 2;
+                        if (avgDist < 0.001)
+                            return ("DUPLICATE - Identical curve", avgDist);
+                        else
+                            return ("OVERLAP - Nearly identical", avgDist);
+                    }
+                    // Opposite direction overlap
+                    else if (distStartEnd <= toleranceFeet && distEndStart <= toleranceFeet)
+                    {
+                        double avgDist = (distStartEnd + distEndStart) / 2;
+                        if (avgDist < 0.001)
+                            return ("DUPLICATE - Identical curve (reversed)", avgDist);
+                        else
+                            return ("OVERLAP - Nearly identical (reversed)", avgDist);
+                    }
+
+                    // Check for partial overlap (one curve inside another)
+                    var midPoint1 = (start1 + end1) / 2;
+                    var midPoint2 = (start2 + end2) / 2;
+                    double midDistance = midPoint1.DistanceTo(midPoint2);
+
+                    if (midDistance <= toleranceFeet)
+                    {
+                        // Check if curves are parallel and overlapping
+                        double length1 = curve1.Length;
+                        double length2 = curve2.Length;
+
+                        if (Math.Abs(length1 - length2) < toleranceFeet * 10)
+                        {
+                            return ("OVERLAP - Parallel curves at same location", midDistance);
+                        }
+                    }
+                }
+                // Bounding box intersection for other elements
+                else
+                {
+                    var bb1 = elem1.get_BoundingBox(null);
+                    var bb2 = elem2.get_BoundingBox(null);
+
+                    if (bb1 != null && bb2 != null)
+                    {
+                        var center1 = (bb1.Min + bb1.Max) / 2;
+                        var center2 = (bb2.Min + bb2.Max) / 2;
+                        double distance = center1.DistanceTo(center2);
+
+                        // Check if bounding boxes overlap significantly
+                        if (BoundingBoxesOverlap(bb1, bb2, toleranceFeet))
+                        {
+                            if (distance < toleranceFeet)
+                                return ("OVERLAP - Same bounding box center", distance);
+                        }
+                    }
+                }
+
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private bool BoundingBoxesOverlap(BoundingBoxXYZ bb1, BoundingBoxXYZ bb2, double tolerance)
+        {
+            // Check if bounding boxes intersect (with tolerance)
+            return bb1.Min.X - tolerance <= bb2.Max.X &&
+                   bb1.Max.X + tolerance >= bb2.Min.X &&
+                   bb1.Min.Y - tolerance <= bb2.Max.Y &&
+                   bb1.Max.Y + tolerance >= bb2.Min.Y &&
+                   bb1.Min.Z - tolerance <= bb2.Max.Z &&
+                   bb1.Max.Z + tolerance >= bb2.Min.Z;
+        }
+
+        /// <summary>
+        /// Finds elements by their cross-section dimensions (height, width, thickness)
+        /// Supports: Beams, Columns, Walls, Floors
+        /// </summary>
+        public string FindElementsByDimensions(string categoryName, double? minHeightCm = null, double? maxHeightCm = null,
+            double? minWidthCm = null, double? maxWidthCm = null, string levelName = null, bool listElements = true)
+        {
+            try
+            {
+                var result = new StringBuilder();
+                string levelInfo = !string.IsNullOrEmpty(levelName) ? $" on level '{levelName}'" : "";
+
+                // Convert cm to feet (Revit internal units)
+                double? minHeightFeet = minHeightCm.HasValue ? minHeightCm.Value / 30.48 : null;
+                double? maxHeightFeet = maxHeightCm.HasValue ? maxHeightCm.Value / 30.48 : null;
+                double? minWidthFeet = minWidthCm.HasValue ? minWidthCm.Value / 30.48 : null;
+                double? maxWidthFeet = maxWidthCm.HasValue ? maxWidthCm.Value / 30.48 : null;
+
+                BuiltInCategory builtInCategory;
+                string displayCategoryName;
+
+                switch (categoryName.ToLower())
+                {
+                    case "beams":
+                    case "קורות":
+                        builtInCategory = BuiltInCategory.OST_StructuralFraming;
+                        displayCategoryName = "Beams (קורות)";
+                        break;
+                    case "columns":
+                    case "עמודים":
+                        builtInCategory = BuiltInCategory.OST_StructuralColumns;
+                        displayCategoryName = "Columns (עמודים)";
+                        break;
+                    case "walls":
+                    case "קירות":
+                        builtInCategory = BuiltInCategory.OST_Walls;
+                        displayCategoryName = "Walls (קירות)";
+                        break;
+                    case "floors":
+                    case "רצפות":
+                        builtInCategory = BuiltInCategory.OST_Floors;
+                        displayCategoryName = "Floors (רצפות)";
+                        break;
+                    default:
+                        return $"Error: Unsupported category '{categoryName}'. Use: Beams, Columns, Walls, or Floors";
+                }
+
+                // Build filter description
+                var filterParts = new List<string>();
+                if (minHeightCm.HasValue) filterParts.Add($"height ≥ {minHeightCm}cm");
+                if (maxHeightCm.HasValue) filterParts.Add($"height ≤ {maxHeightCm}cm");
+                if (minWidthCm.HasValue) filterParts.Add($"width ≥ {minWidthCm}cm");
+                if (maxWidthCm.HasValue) filterParts.Add($"width ≤ {maxWidthCm}cm");
+                string filterDesc = filterParts.Count > 0 ? string.Join(", ", filterParts) : "all sizes";
+
+                result.AppendLine($"=== DIMENSION SEARCH: {displayCategoryName}{levelInfo} ===");
+                result.AppendLine($"Filter: {filterDesc}");
+                result.AppendLine();
+
+                // Collect elements
+                FilteredElementCollector collector = new FilteredElementCollector(_document)
+                    .OfCategory(builtInCategory)
+                    .WhereElementIsNotElementType();
+
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    var level = FindLevelByName(levelName);
+                    if (level != null)
+                    {
+                        collector = collector.WherePasses(new ElementLevelFilter(level.Id));
+                    }
+                }
+
+                var matchingElements = new List<(Element elem, double height, double width, string typeName)>();
+
+                foreach (var elem in collector)
+                {
+                    var dimensions = GetElementDimensions(elem, builtInCategory);
+                    if (dimensions == null) continue;
+
+                    double heightCm = dimensions.Value.height * 30.48;
+                    double widthCm = dimensions.Value.width * 30.48;
+
+                    // Apply filters
+                    bool matches = true;
+                    if (minHeightFeet.HasValue && dimensions.Value.height < minHeightFeet.Value) matches = false;
+                    if (maxHeightFeet.HasValue && dimensions.Value.height > maxHeightFeet.Value) matches = false;
+                    if (minWidthFeet.HasValue && dimensions.Value.width < minWidthFeet.Value) matches = false;
+                    if (maxWidthFeet.HasValue && dimensions.Value.width > maxWidthFeet.Value) matches = false;
+
+                    if (matches)
+                    {
+                        matchingElements.Add((elem, heightCm, widthCm, GetElementTypeName(elem)));
+                    }
+                }
+
+                if (matchingElements.Count == 0)
+                {
+                    result.AppendLine($"❌ No {displayCategoryName} found matching the specified dimensions.");
+                    return result.ToString();
+                }
+
+                result.AppendLine($"✅ Found {matchingElements.Count} element(s) matching criteria:");
+                result.AppendLine();
+
+                // Group by type
+                var groupedByType = matchingElements.GroupBy(e => e.typeName);
+
+                foreach (var typeGroup in groupedByType.OrderByDescending(g => g.Count()))
+                {
+                    var first = typeGroup.First();
+                    result.AppendLine($"▶ {typeGroup.Key}");
+                    result.AppendLine($"  Count: {typeGroup.Count()}");
+                    result.AppendLine($"  Dimensions: {first.height:F1}cm × {first.width:F1}cm");
+
+                    if (listElements && typeGroup.Count() <= 20)
+                    {
+                        result.AppendLine($"  Element IDs: {string.Join(", ", typeGroup.Select(e => e.elem.Id.Value))}");
+                    }
+                    result.AppendLine();
+                }
+
+                result.AppendLine("=== SUMMARY ===");
+                result.AppendLine($"Total matching elements: {matchingElements.Count}");
+                result.AppendLine($"Unique types: {groupedByType.Count()}");
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error finding elements by dimensions: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Gets the height and width dimensions of an element based on its category
+        /// </summary>
+        private (double height, double width)? GetElementDimensions(Element element, BuiltInCategory category)
+        {
+            try
+            {
+                switch (category)
+                {
+                    case BuiltInCategory.OST_StructuralFraming: // Beams
+                    case BuiltInCategory.OST_StructuralColumns: // Columns
+                        if (element is FamilyInstance fi && fi.Symbol != null)
+                        {
+                            // Try to get dimensions from type parameters
+                            var symbol = fi.Symbol;
+                            double height = 0, width = 0;
+
+                            // === METHOD 1: Symbol parameters ===
+                            // Height parameters (many possible names in different languages/families)
+                            string[] heightNames = { "h", "H", "Height", "d", "D", "Depth", "Section Height",
+                                                     "Structural Depth", "bf", "גובה", "עומק", "Ht", "Section Depth" };
+                            foreach (var name in heightNames)
+                            {
+                                var param = symbol.LookupParameter(name);
+                                if (param != null && param.HasValue && param.StorageType == StorageType.Double)
+                                {
+                                    height = param.AsDouble();
+                                    if (height > 0) break;
+                                }
+                            }
+
+                            // Width parameters
+                            string[] widthNames = { "b", "B", "Width", "w", "W", "Section Width",
+                                                    "Structural Width", "tf", "רוחב", "Wd", "Section Breadth" };
+                            foreach (var name in widthNames)
+                            {
+                                var param = symbol.LookupParameter(name);
+                                if (param != null && param.HasValue && param.StorageType == StorageType.Double)
+                                {
+                                    width = param.AsDouble();
+                                    if (width > 0) break;
+                                }
+                            }
+
+                            // === METHOD 2: Instance parameters ===
+                            if (height == 0)
+                            {
+                                foreach (var name in heightNames)
+                                {
+                                    var param = element.LookupParameter(name);
+                                    if (param != null && param.HasValue && param.StorageType == StorageType.Double)
+                                    {
+                                        height = param.AsDouble();
+                                        if (height > 0) break;
+                                    }
+                                }
+                            }
+
+                            if (width == 0)
+                            {
+                                foreach (var name in widthNames)
+                                {
+                                    var param = element.LookupParameter(name);
+                                    if (param != null && param.HasValue && param.StorageType == StorageType.Double)
+                                    {
+                                        width = param.AsDouble();
+                                        if (width > 0) break;
+                                    }
+                                }
+                            }
+
+                            // === METHOD 3: Built-in dimension parameters ===
+                            if (height == 0 || width == 0)
+                            {
+                                // Try structural framing specific parameters
+                                if (category == BuiltInCategory.OST_StructuralFraming)
+                                {
+                                    if (height == 0)
+                                    {
+                                        var heightParam = element.get_Parameter(BuiltInParameter.STRUCTURAL_FRAME_CUT_LENGTH);
+                                        if (heightParam == null || !heightParam.HasValue)
+                                            heightParam = element.get_Parameter(BuiltInParameter.INSTANCE_LENGTH_PARAM);
+                                        // Note: These might be length, not section height
+                                    }
+                                }
+                            }
+
+                            // === METHOD 4: Geometry analysis ===
+                            if (height == 0 || width == 0)
+                            {
+                                try
+                                {
+                                    var geomOptions = new Options();
+                                    geomOptions.ComputeReferences = false;
+                                    geomOptions.DetailLevel = ViewDetailLevel.Coarse;
+                                    var geom = element.get_Geometry(geomOptions);
+
+                                    if (geom != null)
+                                    {
+                                        foreach (var geomObj in geom)
+                                        {
+                                            Solid solid = null;
+                                            if (geomObj is Solid s && s.Volume > 0)
+                                                solid = s;
+                                            else if (geomObj is GeometryInstance gi)
+                                            {
+                                                foreach (var instGeom in gi.GetInstanceGeometry())
+                                                {
+                                                    if (instGeom is Solid instSolid && instSolid.Volume > 0)
+                                                    {
+                                                        solid = instSolid;
+                                                        break;
+                                                    }
+                                                }
+                                            }
+
+                                            if (solid != null)
+                                            {
+                                                // Get cross-section from solid faces
+                                                var bb = solid.GetBoundingBox();
+                                                if (bb != null)
+                                                {
+                                                    var size = bb.Max - bb.Min;
+                                                    if (category == BuiltInCategory.OST_StructuralFraming)
+                                                    {
+                                                        // Beam section: height = Z, width = smaller of X/Y
+                                                        if (height == 0) height = size.Z;
+                                                        if (width == 0) width = Math.Min(size.X, size.Y);
+                                                    }
+                                                    else // Columns
+                                                    {
+                                                        // Column section: dimensions in X-Y plane
+                                                        if (height == 0) height = Math.Max(size.X, size.Y);
+                                                        if (width == 0) width = Math.Min(size.X, size.Y);
+                                                    }
+                                                }
+                                                if (height > 0 && width > 0) break;
+                                            }
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+
+                            // === METHOD 5: Bounding box fallback ===
+                            if (height == 0 || width == 0)
+                            {
+                                var bb = element.get_BoundingBox(null);
+                                if (bb != null)
+                                {
+                                    var size = bb.Max - bb.Min;
+
+                                    // For beams (horizontal), section is typically in Z and smallest horizontal
+                                    if (category == BuiltInCategory.OST_StructuralFraming)
+                                    {
+                                        // Section height is Z dimension
+                                        if (height == 0) height = size.Z;
+                                        // Section width is smaller of X or Y (the one that's not the beam length)
+                                        if (width == 0) width = Math.Min(size.X, size.Y);
+                                    }
+                                    else // Columns (vertical)
+                                    {
+                                        // For columns, X and Y are section dimensions
+                                        if (height == 0) height = Math.Max(size.X, size.Y);
+                                        if (width == 0) width = Math.Min(size.X, size.Y);
+                                    }
+                                }
+                            }
+
+                            if (height > 0 && width > 0)
+                                return (height, width);
+                        }
+                        break;
+
+                    case BuiltInCategory.OST_Walls: // Walls
+                        if (element is Wall wall)
+                        {
+                            double thickness = 0;
+                            double height = 0;
+                            var wallType = wall.WallType;
+
+                            // === GET WALL THICKNESS ===
+                            // Method 1: Built-in parameter WALL_ATTR_WIDTH_PARAM
+                            var widthParam = wallType?.get_Parameter(BuiltInParameter.WALL_ATTR_WIDTH_PARAM);
+                            if (widthParam != null && widthParam.HasValue)
+                                thickness = widthParam.AsDouble();
+
+                            // Method 2: Try compound structure width
+                            if (thickness == 0 && wallType != null)
+                            {
+                                try
+                                {
+                                    var compoundStructure = wallType.GetCompoundStructure();
+                                    if (compoundStructure != null)
+                                    {
+                                        thickness = compoundStructure.GetWidth();
+                                    }
+                                }
+                                catch { }
+                            }
+
+                            // Method 3: Try looking up by common parameter names
+                            if (thickness == 0)
+                            {
+                                string[] thicknessNames = { "Width", "Thickness", "Wall Thickness", "עובי", "רוחב" };
+                                foreach (var name in thicknessNames)
+                                {
+                                    var param = wallType?.LookupParameter(name) ?? wall.LookupParameter(name);
+                                    if (param != null && param.HasValue && param.StorageType == StorageType.Double)
+                                    {
+                                        thickness = param.AsDouble();
+                                        if (thickness > 0) break;
+                                    }
+                                }
+                            }
+
+                            // Method 4: Calculate from bounding box (horizontal extent)
+                            if (thickness == 0)
+                            {
+                                var bb = wall.get_BoundingBox(null);
+                                if (bb != null)
+                                {
+                                    // Wall thickness is the smaller of X or Y extent (the one perpendicular to wall direction)
+                                    double xSize = bb.Max.X - bb.Min.X;
+                                    double ySize = bb.Max.Y - bb.Min.Y;
+                                    // Use the smaller dimension as thickness (assuming the larger is wall length)
+                                    thickness = Math.Min(xSize, ySize);
+                                }
+                            }
+
+                            // === GET WALL HEIGHT ===
+                            // Method 1: Built-in parameter WALL_USER_HEIGHT_PARAM
+                            var heightParam = wall.get_Parameter(BuiltInParameter.WALL_USER_HEIGHT_PARAM);
+                            if (heightParam != null && heightParam.HasValue)
+                                height = heightParam.AsDouble();
+
+                            // Method 2: Try other height parameters
+                            if (height == 0)
+                            {
+                                string[] heightNames = { "Unconnected Height", "Height", "גובה" };
+                                foreach (var name in heightNames)
+                                {
+                                    var param = wall.LookupParameter(name);
+                                    if (param != null && param.HasValue && param.StorageType == StorageType.Double)
+                                    {
+                                        height = param.AsDouble();
+                                        if (height > 0) break;
+                                    }
+                                }
+                            }
+
+                            // Method 3: Calculate from bounding box Z height
+                            if (height == 0)
+                            {
+                                var bb = wall.get_BoundingBox(null);
+                                if (bb != null)
+                                {
+                                    height = bb.Max.Z - bb.Min.Z;
+                                }
+                            }
+
+                            if (thickness > 0)
+                                return (height, thickness); // height = wall height, width = wall thickness
+                        }
+                        break;
+
+                    case BuiltInCategory.OST_Floors: // Floors
+                        if (element is Floor floor)
+                        {
+                            double thickness = 0;
+
+                            // Method 1: Try from FloorType
+                            var floorType = _document.GetElement(floor.GetTypeId()) as FloorType;
+                            if (floorType != null)
+                            {
+                                // Try multiple parameter approaches
+                                var thicknessParam = floorType.get_Parameter(BuiltInParameter.FLOOR_ATTR_THICKNESS_PARAM);
+                                if (thicknessParam != null && thicknessParam.HasValue)
+                                    thickness = thicknessParam.AsDouble();
+
+                                // Try looking up by name
+                                if (thickness == 0)
+                                {
+                                    var defaultThickness = floorType.LookupParameter("Default Thickness") ??
+                                                           floorType.LookupParameter("Thickness") ??
+                                                           floorType.LookupParameter("עובי");
+                                    if (defaultThickness != null && defaultThickness.HasValue)
+                                        thickness = defaultThickness.AsDouble();
+                                }
+
+                                // Method 2: Try to get from compound structure
+                                if (thickness == 0)
+                                {
+                                    try
+                                    {
+                                        var compoundStructure = floorType.GetCompoundStructure();
+                                        if (compoundStructure != null)
+                                        {
+                                            thickness = compoundStructure.GetWidth();
+                                        }
+                                    }
+                                    catch { }
+                                }
+                            }
+
+                            // Method 3: Calculate from bounding box Z height
+                            if (thickness == 0)
+                            {
+                                var bb = element.get_BoundingBox(null);
+                                if (bb != null)
+                                {
+                                    thickness = bb.Max.Z - bb.Min.Z;
+                                }
+                            }
+
+                            if (thickness > 0)
+                                return (thickness, thickness); // For floors, height = width = thickness
+                        }
+                        break;
+                }
+
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Gets the type name of an element
+        /// </summary>
+        private string GetElementTypeName(Element element)
+        {
+            try
+            {
+                var typeId = element.GetTypeId();
+                if (typeId != null && typeId != ElementId.InvalidElementId)
+                {
+                    var typeElem = _document.GetElement(typeId);
+                    if (typeElem != null)
+                        return typeElem.Name;
+                }
+
+                // For family instances
+                if (element is FamilyInstance fi && fi.Symbol != null)
+                {
+                    return $"{fi.Symbol.FamilyName}: {fi.Symbol.Name}";
+                }
+
+                return element.Name ?? "Unknown Type";
+            }
+            catch
+            {
+                return "Unknown Type";
+            }
+        }
+
+        /// <summary>
         /// Lists all window types (families) available in the project
         /// </summary>
         public string ListAllWindowTypes()
@@ -1461,6 +2453,1646 @@ namespace RevitGeminiChat
             catch (Exception ex)
             {
                 return $"Error listing window types: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Measures distance between elements (center to center, horizontal/axial distance)
+        /// Can measure between specific IDs or analyze all elements in a category
+        /// </summary>
+        public string MeasureDistanceBetweenElements(string elementId1 = null, string elementId2 = null,
+            string categoryName = null, string levelName = null, string analysisType = "statistics", int maxResults = 10)
+        {
+            try
+            {
+                var result = new StringBuilder();
+
+                // Case 1: Two specific element IDs provided
+                if (!string.IsNullOrEmpty(elementId1) && !string.IsNullOrEmpty(elementId2))
+                {
+                    return MeasureDistanceBetweenTwoElements(elementId1, elementId2);
+                }
+
+                // Case 2: Category analysis
+                if (string.IsNullOrEmpty(categoryName))
+                {
+                    return "Error: Either provide two element IDs or a category name to analyze distances.";
+                }
+
+                // Determine category
+                BuiltInCategory builtInCategory;
+                string displayCategoryName;
+
+                switch (categoryName.ToLower())
+                {
+                    case "columns":
+                    case "structural columns":
+                    case "עמודים":
+                        builtInCategory = BuiltInCategory.OST_StructuralColumns;
+                        displayCategoryName = "Columns (עמודים)";
+                        break;
+                    case "walls":
+                    case "קירות":
+                        builtInCategory = BuiltInCategory.OST_Walls;
+                        displayCategoryName = "Walls (קירות)";
+                        break;
+                    case "beams":
+                    case "structural framing":
+                    case "קורות":
+                        builtInCategory = BuiltInCategory.OST_StructuralFraming;
+                        displayCategoryName = "Beams (קורות)";
+                        break;
+                    default:
+                        return $"Error: Unsupported category '{categoryName}'. Use: Columns, Walls, or Beams";
+                }
+
+                string levelInfo = !string.IsNullOrEmpty(levelName) ? $" on level '{levelName}'" : "";
+                result.AppendLine($"=== DISTANCE ANALYSIS: {displayCategoryName}{levelInfo} ===");
+                result.AppendLine();
+
+                // Collect elements
+                FilteredElementCollector collector = new FilteredElementCollector(_document)
+                    .OfCategory(builtInCategory)
+                    .WhereElementIsNotElementType();
+
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    var level = FindLevelByName(levelName);
+                    if (level != null)
+                    {
+                        collector = collector.WherePasses(new ElementLevelFilter(level.Id));
+                    }
+                }
+
+                var elements = collector.ToList();
+
+                if (elements.Count < 2)
+                {
+                    return $"Need at least 2 elements to measure distance. Found {elements.Count} {displayCategoryName}.";
+                }
+
+                result.AppendLine($"Analyzing {elements.Count} elements...");
+                result.AppendLine();
+
+                // Get center points for all elements
+                var elementCenters = new List<(Element elem, XYZ center)>();
+                foreach (var elem in elements)
+                {
+                    var center = GetElementCenterPoint(elem);
+                    if (center != null)
+                    {
+                        elementCenters.Add((elem, center));
+                    }
+                }
+
+                if (elementCenters.Count < 2)
+                {
+                    return "Error: Could not determine center points for enough elements.";
+                }
+
+                // Calculate all pairwise distances
+                var distances = new List<(Element elem1, Element elem2, double distanceHorizontal, double distance3D)>();
+
+                for (int i = 0; i < elementCenters.Count; i++)
+                {
+                    for (int j = i + 1; j < elementCenters.Count; j++)
+                    {
+                        var p1 = elementCenters[i].center;
+                        var p2 = elementCenters[j].center;
+
+                        // Horizontal distance (XY plane only - axial distance)
+                        double horizontalDist = Math.Sqrt(Math.Pow(p2.X - p1.X, 2) + Math.Pow(p2.Y - p1.Y, 2));
+
+                        // 3D distance
+                        double dist3D = p1.DistanceTo(p2);
+
+                        distances.Add((elementCenters[i].elem, elementCenters[j].elem, horizontalDist, dist3D));
+                    }
+                }
+
+                // Sort and analyze based on analysis type
+                switch (analysisType?.ToLower())
+                {
+                    case "nearest":
+                        distances = distances.OrderBy(d => d.distanceHorizontal).ToList();
+                        result.AppendLine($"▶ NEAREST PAIRS (smallest horizontal distance):");
+                        result.AppendLine();
+                        foreach (var d in distances.Take(maxResults))
+                        {
+                            double distM = d.distanceHorizontal * 0.3048;
+                            result.AppendLine($"  • {GetElementTypeName(d.elem1)} (ID: {d.elem1.Id.Value})");
+                            result.AppendLine($"    ↔ {GetElementTypeName(d.elem2)} (ID: {d.elem2.Id.Value})");
+                            result.AppendLine($"    Horizontal Distance: {distM:F3} m ({d.distanceHorizontal:F2} ft)");
+                            result.AppendLine();
+                        }
+                        break;
+
+                    case "farthest":
+                        distances = distances.OrderByDescending(d => d.distanceHorizontal).ToList();
+                        result.AppendLine($"▶ FARTHEST PAIRS (largest horizontal distance):");
+                        result.AppendLine();
+                        foreach (var d in distances.Take(maxResults))
+                        {
+                            double distM = d.distanceHorizontal * 0.3048;
+                            result.AppendLine($"  • {GetElementTypeName(d.elem1)} (ID: {d.elem1.Id.Value})");
+                            result.AppendLine($"    ↔ {GetElementTypeName(d.elem2)} (ID: {d.elem2.Id.Value})");
+                            result.AppendLine($"    Horizontal Distance: {distM:F3} m ({d.distanceHorizontal:F2} ft)");
+                            result.AppendLine();
+                        }
+                        break;
+
+                    case "all":
+                        distances = distances.OrderBy(d => d.distanceHorizontal).ToList();
+                        result.AppendLine($"▶ ALL DISTANCES (sorted by horizontal distance):");
+                        result.AppendLine();
+                        foreach (var d in distances.Take(maxResults))
+                        {
+                            double distM = d.distanceHorizontal * 0.3048;
+                            result.AppendLine($"  ID {d.elem1.Id.Value} ↔ ID {d.elem2.Id.Value}: {distM:F3} m");
+                        }
+                        if (distances.Count > maxResults)
+                        {
+                            result.AppendLine($"  ... and {distances.Count - maxResults} more pairs");
+                        }
+                        result.AppendLine();
+                        break;
+
+                    case "statistics":
+                    default:
+                        // Calculate statistics
+                        double minDist = distances.Min(d => d.distanceHorizontal) * 0.3048;
+                        double maxDist = distances.Max(d => d.distanceHorizontal) * 0.3048;
+                        double avgDist = distances.Average(d => d.distanceHorizontal) * 0.3048;
+
+                        var nearestPair = distances.OrderBy(d => d.distanceHorizontal).First();
+                        var farthestPair = distances.OrderByDescending(d => d.distanceHorizontal).First();
+
+                        result.AppendLine($"▶ DISTANCE STATISTICS:");
+                        result.AppendLine();
+                        result.AppendLine($"  Total pairs analyzed: {distances.Count}");
+                        result.AppendLine();
+                        result.AppendLine($"  📏 Minimum Distance: {minDist:F3} m ({minDist * 100:F1} cm)");
+                        result.AppendLine($"     Between: ID {nearestPair.elem1.Id.Value} ↔ ID {nearestPair.elem2.Id.Value}");
+                        result.AppendLine();
+                        result.AppendLine($"  📏 Maximum Distance: {maxDist:F3} m ({maxDist * 100:F1} cm)");
+                        result.AppendLine($"     Between: ID {farthestPair.elem1.Id.Value} ↔ ID {farthestPair.elem2.Id.Value}");
+                        result.AppendLine();
+                        result.AppendLine($"  📊 Average Distance: {avgDist:F3} m ({avgDist * 100:F1} cm)");
+                        result.AppendLine();
+
+                        // Show a few examples
+                        result.AppendLine($"▶ SAMPLE DISTANCES:");
+                        result.AppendLine();
+                        foreach (var d in distances.OrderBy(d => d.distanceHorizontal).Take(5))
+                        {
+                            double distM = d.distanceHorizontal * 0.3048;
+                            result.AppendLine($"  ID {d.elem1.Id.Value} ↔ ID {d.elem2.Id.Value}: {distM:F3} m");
+                        }
+                        break;
+                }
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error measuring distances: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Measures distance between two specific elements by ID
+        /// </summary>
+        private string MeasureDistanceBetweenTwoElements(string elementId1, string elementId2)
+        {
+            try
+            {
+                if (!long.TryParse(elementId1, out long id1) || !long.TryParse(elementId2, out long id2))
+                {
+                    return "Error: Invalid element ID format. Please provide numeric IDs.";
+                }
+
+                var elem1 = _document.GetElement(new ElementId(id1));
+                var elem2 = _document.GetElement(new ElementId(id2));
+
+                if (elem1 == null)
+                    return $"Error: Element with ID {elementId1} not found.";
+                if (elem2 == null)
+                    return $"Error: Element with ID {elementId2} not found.";
+
+                var center1 = GetElementCenterPoint(elem1);
+                var center2 = GetElementCenterPoint(elem2);
+
+                if (center1 == null || center2 == null)
+                {
+                    return "Error: Could not determine center points for one or both elements.";
+                }
+
+                // Calculate distances
+                double horizontalDist = Math.Sqrt(Math.Pow(center2.X - center1.X, 2) + Math.Pow(center2.Y - center1.Y, 2));
+                double verticalDist = Math.Abs(center2.Z - center1.Z);
+                double dist3D = center1.DistanceTo(center2);
+
+                // Convert to meters
+                double horizontalM = horizontalDist * 0.3048;
+                double verticalM = verticalDist * 0.3048;
+                double dist3DM = dist3D * 0.3048;
+
+                var result = new StringBuilder();
+                result.AppendLine($"=== DISTANCE MEASUREMENT ===");
+                result.AppendLine();
+                result.AppendLine($"Element 1: {GetElementTypeName(elem1)}");
+                result.AppendLine($"  ID: {elem1.Id.Value}");
+                result.AppendLine($"  Category: {elem1.Category?.Name ?? "N/A"}");
+                result.AppendLine($"  Center: ({center1.X * 0.3048:F3}m, {center1.Y * 0.3048:F3}m, {center1.Z * 0.3048:F3}m)");
+                result.AppendLine();
+                result.AppendLine($"Element 2: {GetElementTypeName(elem2)}");
+                result.AppendLine($"  ID: {elem2.Id.Value}");
+                result.AppendLine($"  Category: {elem2.Category?.Name ?? "N/A"}");
+                result.AppendLine($"  Center: ({center2.X * 0.3048:F3}m, {center2.Y * 0.3048:F3}m, {center2.Z * 0.3048:F3}m)");
+                result.AppendLine();
+                result.AppendLine($"=== DISTANCES ===");
+                result.AppendLine();
+                result.AppendLine($"📏 Horizontal Distance (XY): {horizontalM:F3} m ({horizontalM * 100:F1} cm)");
+                result.AppendLine($"📏 Vertical Distance (Z): {verticalM:F3} m ({verticalM * 100:F1} cm)");
+                result.AppendLine($"📏 3D Distance: {dist3DM:F3} m ({dist3DM * 100:F1} cm)");
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error measuring distance: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Gets the center point of an element (for distance calculations)
+        /// </summary>
+        private XYZ GetElementCenterPoint(Element element)
+        {
+            try
+            {
+                // Method 1: LocationPoint (for columns, point-based elements)
+                if (element.Location is LocationPoint lp)
+                {
+                    return lp.Point;
+                }
+
+                // Method 2: LocationCurve midpoint (for walls, beams)
+                if (element.Location is LocationCurve lc)
+                {
+                    var curve = lc.Curve;
+                    return (curve.GetEndPoint(0) + curve.GetEndPoint(1)) / 2;
+                }
+
+                // Method 3: Bounding box center
+                var bb = element.get_BoundingBox(null);
+                if (bb != null)
+                {
+                    return (bb.Min + bb.Max) / 2;
+                }
+
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Finds elements that span across multiple levels
+        /// </summary>
+        public string FindMultiLevelElements(string categoryName, int minLevelsSpanned = 2, bool includeDetails = true, int maxResults = 50)
+        {
+            try
+            {
+                var result = new StringBuilder();
+
+                // Get all levels sorted by elevation
+                var levels = new FilteredElementCollector(_document)
+                    .OfClass(typeof(Level))
+                    .Cast<Level>()
+                    .OrderBy(l => l.Elevation)
+                    .ToList();
+
+                if (levels.Count < 2)
+                {
+                    return "Project has less than 2 levels. Cannot check for multi-level elements.";
+                }
+
+                result.AppendLine($"=== MULTI-LEVEL ELEMENTS ANALYSIS ===");
+                result.AppendLine($"Project has {levels.Count} levels");
+                result.AppendLine($"Looking for elements spanning {minLevelsSpanned}+ levels");
+                result.AppendLine();
+
+                var multiLevelElements = new List<(Element elem, string baseLevelName, string topLevelName, int levelsSpanned, double heightM)>();
+
+                // Determine which categories to check
+                var categoriesToCheck = new List<BuiltInCategory>();
+                switch (categoryName.ToLower())
+                {
+                    case "walls":
+                    case "קירות":
+                        categoriesToCheck.Add(BuiltInCategory.OST_Walls);
+                        break;
+                    case "columns":
+                    case "עמודים":
+                        categoriesToCheck.Add(BuiltInCategory.OST_StructuralColumns);
+                        break;
+                    case "all":
+                    case "הכל":
+                        categoriesToCheck.Add(BuiltInCategory.OST_Walls);
+                        categoriesToCheck.Add(BuiltInCategory.OST_StructuralColumns);
+                        break;
+                    default:
+                        return $"Error: Unsupported category '{categoryName}'. Use: Walls, Columns, or All";
+                }
+
+                foreach (var category in categoriesToCheck)
+                {
+                    var elements = new FilteredElementCollector(_document)
+                        .OfCategory(category)
+                        .WhereElementIsNotElementType()
+                        .ToList();
+
+                    foreach (var elem in elements)
+                    {
+                        var levelInfo = GetElementLevelSpan(elem, levels);
+                        if (levelInfo != null && levelInfo.Value.levelsSpanned >= minLevelsSpanned)
+                        {
+                            multiLevelElements.Add((elem, levelInfo.Value.baseLevelName, levelInfo.Value.topLevelName,
+                                levelInfo.Value.levelsSpanned, levelInfo.Value.heightM));
+                        }
+                    }
+                }
+
+                if (multiLevelElements.Count == 0)
+                {
+                    result.AppendLine($"✅ No elements found spanning {minLevelsSpanned}+ levels.");
+                    result.AppendLine();
+                    result.AppendLine("All walls and columns are contained within single levels.");
+                    return result.ToString();
+                }
+
+                // Sort by number of levels spanned (descending), then by height
+                multiLevelElements = multiLevelElements
+                    .OrderByDescending(e => e.levelsSpanned)
+                    .ThenByDescending(e => e.heightM)
+                    .Take(maxResults)
+                    .ToList();
+
+                result.AppendLine($"⚠️ Found {multiLevelElements.Count} element(s) spanning multiple levels:");
+                result.AppendLine();
+
+                // Group by category
+                var groupedByCategory = multiLevelElements.GroupBy(e => e.elem.Category?.Name ?? "Unknown");
+
+                foreach (var categoryGroup in groupedByCategory)
+                {
+                    result.AppendLine($"▶ {categoryGroup.Key}: {categoryGroup.Count()} element(s)");
+                    result.AppendLine();
+
+                    // Group by levels spanned
+                    var groupedBySpan = categoryGroup.GroupBy(e => e.levelsSpanned).OrderByDescending(g => g.Key);
+
+                    foreach (var spanGroup in groupedBySpan)
+                    {
+                        result.AppendLine($"  📊 Spanning {spanGroup.Key} levels ({spanGroup.Count()} elements):");
+
+                        if (includeDetails)
+                        {
+                            foreach (var item in spanGroup)
+                            {
+                                result.AppendLine();
+                                result.AppendLine($"    • ID: {item.elem.Id.Value}");
+                                result.AppendLine($"      Type: {GetElementTypeName(item.elem)}");
+                                result.AppendLine($"      Base Level: {item.baseLevelName}");
+                                result.AppendLine($"      Top Level: {item.topLevelName}");
+                                result.AppendLine($"      Height: {item.heightM:F2} m");
+                            }
+                        }
+                        else
+                        {
+                            // Just show IDs
+                            var ids = spanGroup.Select(e => e.elem.Id.Value.ToString());
+                            result.AppendLine($"      IDs: {string.Join(", ", ids)}");
+                        }
+                        result.AppendLine();
+                    }
+                }
+
+                // Summary statistics
+                result.AppendLine("=== SUMMARY ===");
+                result.AppendLine($"Total multi-level elements: {multiLevelElements.Count}");
+
+                var wallCount = multiLevelElements.Count(e => e.elem.Category?.Id.Value == (int)BuiltInCategory.OST_Walls);
+                var columnCount = multiLevelElements.Count(e => e.elem.Category?.Id.Value == (int)BuiltInCategory.OST_StructuralColumns);
+
+                if (wallCount > 0) result.AppendLine($"  - Walls: {wallCount}");
+                if (columnCount > 0) result.AppendLine($"  - Columns: {columnCount}");
+
+                var maxSpan = multiLevelElements.Max(e => e.levelsSpanned);
+                result.AppendLine($"Maximum levels spanned: {maxSpan}");
+
+                var tallest = multiLevelElements.OrderByDescending(e => e.heightM).First();
+                result.AppendLine($"Tallest element: ID {tallest.elem.Id.Value} ({tallest.heightM:F2} m)");
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error finding multi-level elements: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Gets the level span information for an element
+        /// </summary>
+        private (string baseLevelName, string topLevelName, int levelsSpanned, double heightM)? GetElementLevelSpan(Element element, List<Level> levels)
+        {
+            try
+            {
+                double baseElevation = 0;
+                double topElevation = 0;
+                string baseLevelName = "Unknown";
+                string topLevelName = "Unknown";
+
+                // For Walls
+                if (element is Wall wall)
+                {
+                    // Get base constraint
+                    var baseConstraintParam = wall.get_Parameter(BuiltInParameter.WALL_BASE_CONSTRAINT);
+                    if (baseConstraintParam != null && baseConstraintParam.HasValue)
+                    {
+                        var baseLevelId = baseConstraintParam.AsElementId();
+                        var baseLevel = _document.GetElement(baseLevelId) as Level;
+                        if (baseLevel != null)
+                        {
+                            baseLevelName = baseLevel.Name;
+                            baseElevation = baseLevel.Elevation;
+
+                            // Add base offset
+                            var baseOffsetParam = wall.get_Parameter(BuiltInParameter.WALL_BASE_OFFSET);
+                            if (baseOffsetParam != null && baseOffsetParam.HasValue)
+                            {
+                                baseElevation += baseOffsetParam.AsDouble();
+                            }
+                        }
+                    }
+
+                    // Get top constraint
+                    var topConstraintParam = wall.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE);
+                    if (topConstraintParam != null && topConstraintParam.HasValue)
+                    {
+                        var topLevelId = topConstraintParam.AsElementId();
+                        var topLevel = _document.GetElement(topLevelId) as Level;
+                        if (topLevel != null)
+                        {
+                            topLevelName = topLevel.Name;
+                            topElevation = topLevel.Elevation;
+
+                            // Add top offset
+                            var topOffsetParam = wall.get_Parameter(BuiltInParameter.WALL_TOP_OFFSET);
+                            if (topOffsetParam != null && topOffsetParam.HasValue)
+                            {
+                                topElevation += topOffsetParam.AsDouble();
+                            }
+                        }
+                        else
+                        {
+                            // Unconnected height - calculate from wall height
+                            var heightParam = wall.get_Parameter(BuiltInParameter.WALL_USER_HEIGHT_PARAM);
+                            if (heightParam != null && heightParam.HasValue)
+                            {
+                                topElevation = baseElevation + heightParam.AsDouble();
+                                topLevelName = FindNearestLevel(topElevation, levels)?.Name ?? "Unconnected";
+                            }
+                        }
+                    }
+                }
+                // For Columns
+                else if (element is FamilyInstance fi && element.Category?.Id.Value == (int)BuiltInCategory.OST_StructuralColumns)
+                {
+                    // Get base level
+                    var baseLevelParam = fi.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_PARAM);
+                    if (baseLevelParam != null && baseLevelParam.HasValue)
+                    {
+                        var baseLevelId = baseLevelParam.AsElementId();
+                        var baseLevel = _document.GetElement(baseLevelId) as Level;
+                        if (baseLevel != null)
+                        {
+                            baseLevelName = baseLevel.Name;
+                            baseElevation = baseLevel.Elevation;
+
+                            // Add base offset
+                            var baseOffsetParam = fi.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM);
+                            if (baseOffsetParam != null && baseOffsetParam.HasValue)
+                            {
+                                baseElevation += baseOffsetParam.AsDouble();
+                            }
+                        }
+                    }
+
+                    // Get top level
+                    var topLevelParam = fi.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_PARAM);
+                    if (topLevelParam != null && topLevelParam.HasValue)
+                    {
+                        var topLevelId = topLevelParam.AsElementId();
+                        var topLevel = _document.GetElement(topLevelId) as Level;
+                        if (topLevel != null)
+                        {
+                            topLevelName = topLevel.Name;
+                            topElevation = topLevel.Elevation;
+
+                            // Add top offset
+                            var topOffsetParam = fi.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM);
+                            if (topOffsetParam != null && topOffsetParam.HasValue)
+                            {
+                                topElevation += topOffsetParam.AsDouble();
+                            }
+                        }
+                    }
+
+                    // If no top level, try to get from bounding box or length parameter
+                    if (topElevation == 0 || topElevation <= baseElevation)
+                    {
+                        var bb = element.get_BoundingBox(null);
+                        if (bb != null)
+                        {
+                            topElevation = bb.Max.Z;
+                            topLevelName = FindNearestLevel(topElevation, levels)?.Name ?? "Unconnected";
+                        }
+                    }
+                }
+                else
+                {
+                    // For other elements, use bounding box
+                    var bb = element.get_BoundingBox(null);
+                    if (bb != null)
+                    {
+                        baseElevation = bb.Min.Z;
+                        topElevation = bb.Max.Z;
+                        baseLevelName = FindNearestLevel(baseElevation, levels)?.Name ?? "Unknown";
+                        topLevelName = FindNearestLevel(topElevation, levels)?.Name ?? "Unknown";
+                    }
+                }
+
+                // Calculate how many levels this element spans
+                if (topElevation <= baseElevation)
+                {
+                    return null; // Invalid or zero-height element
+                }
+
+                int levelsSpanned = CountLevelsInRange(baseElevation, topElevation, levels);
+                double heightM = (topElevation - baseElevation) * 0.3048;
+
+                return (baseLevelName, topLevelName, levelsSpanned, heightM);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Finds the nearest level to a given elevation
+        /// </summary>
+        private Level FindNearestLevel(double elevation, List<Level> levels)
+        {
+            Level nearest = null;
+            double minDiff = double.MaxValue;
+
+            foreach (var level in levels)
+            {
+                double diff = Math.Abs(level.Elevation - elevation);
+                if (diff < minDiff)
+                {
+                    minDiff = diff;
+                    nearest = level;
+                }
+            }
+
+            return nearest;
+        }
+
+        /// <summary>
+        /// Counts how many levels are within a given elevation range
+        /// </summary>
+        private int CountLevelsInRange(double baseElevation, double topElevation, List<Level> levels)
+        {
+            int count = 0;
+            const double tolerance = 0.01; // Small tolerance in feet
+
+            foreach (var level in levels)
+            {
+                // Level is within range if its elevation is between base and top
+                if (level.Elevation >= baseElevation - tolerance && level.Elevation <= topElevation + tolerance)
+                {
+                    count++;
+                }
+            }
+
+            // If element spans from below one level to above another, count at least 2
+            if (count == 0)
+            {
+                // Find levels that the element passes through
+                for (int i = 0; i < levels.Count - 1; i++)
+                {
+                    if (baseElevation <= levels[i].Elevation && topElevation >= levels[i + 1].Elevation)
+                    {
+                        count = Math.Max(count, 2);
+                    }
+                }
+            }
+
+            return Math.Max(count, 1);
+        }
+
+        /// <summary>
+        /// Finds disconnected/floating elements that are not properly connected to other elements
+        /// </summary>
+        public string FindDisconnectedElements(string checkType, string levelName = null, double toleranceCm = 10, bool includeDetails = true, int maxResults = 50)
+        {
+            try
+            {
+                var result = new StringBuilder();
+                double toleranceFt = toleranceCm / 30.48; // Convert cm to feet
+
+                result.AppendLine($"=== DISCONNECTED ELEMENTS ANALYSIS ===");
+                result.AppendLine($"Tolerance: {toleranceCm} cm");
+                if (!string.IsNullOrEmpty(levelName))
+                    result.AppendLine($"Level filter: {levelName}");
+                result.AppendLine();
+
+                Level filterLevel = null;
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    filterLevel = FindLevelByName(levelName);
+                }
+
+                int totalIssues = 0;
+                var checksToRun = new List<string>();
+
+                switch (checkType.ToLower())
+                {
+                    case "all":
+                        checksToRun.AddRange(new[] { "columns_no_floor", "beams_no_support", "walls_no_connection", "doors_no_host", "floors_no_support" });
+                        break;
+                    default:
+                        checksToRun.Add(checkType.ToLower());
+                        break;
+                }
+
+                foreach (var check in checksToRun)
+                {
+                    switch (check)
+                    {
+                        case "columns_no_floor":
+                            totalIssues += CheckColumnsNotOnFloors(result, filterLevel, toleranceFt, includeDetails, maxResults);
+                            break;
+                        case "beams_no_support":
+                            totalIssues += CheckBeamsNoSupport(result, filterLevel, toleranceFt, includeDetails, maxResults);
+                            break;
+                        case "walls_no_connection":
+                            totalIssues += CheckWallsNoConnection(result, filterLevel, toleranceFt, includeDetails, maxResults);
+                            break;
+                        case "doors_no_host":
+                            totalIssues += CheckDoorsWindowsNoHost(result, filterLevel, includeDetails, maxResults);
+                            break;
+                        case "floors_no_support":
+                            totalIssues += CheckFloorsNoSupport(result, filterLevel, toleranceFt, includeDetails, maxResults);
+                            break;
+                    }
+                }
+
+                // Summary
+                result.AppendLine("=== SUMMARY ===");
+                if (totalIssues == 0)
+                {
+                    result.AppendLine("✅ No disconnected elements found!");
+                }
+                else
+                {
+                    result.AppendLine($"⚠️ Total issues found: {totalIssues}");
+                }
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error finding disconnected elements: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Check for columns not positioned on floors
+        /// </summary>
+        private int CheckColumnsNotOnFloors(StringBuilder result, Level filterLevel, double toleranceFt, bool includeDetails, int maxResults)
+        {
+            result.AppendLine("▶ COLUMNS NOT ON FLOORS:");
+            result.AppendLine();
+
+            // Get all floors
+            var floors = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_Floors)
+                .WhereElementIsNotElementType()
+                .Cast<Floor>()
+                .ToList();
+
+            if (floors.Count == 0)
+            {
+                result.AppendLine("  No floors in project to check against.");
+                result.AppendLine();
+                return 0;
+            }
+
+            // Get all columns
+            var columnsCollector = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                .WhereElementIsNotElementType();
+
+            if (filterLevel != null)
+            {
+                columnsCollector = columnsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+            }
+
+            var columns = columnsCollector.ToList();
+            var floatingColumns = new List<(Element column, XYZ location)>();
+
+            foreach (var column in columns)
+            {
+                var columnPoint = GetElementCenterPoint(column);
+                if (columnPoint == null) continue;
+
+                // Check if column base is on any floor
+                bool isOnFloor = false;
+                foreach (var floor in floors)
+                {
+                    var floorBB = floor.get_BoundingBox(null);
+                    if (floorBB == null) continue;
+
+                    // Check if column is within floor's XY bounds and near floor's Z elevation
+                    if (columnPoint.X >= floorBB.Min.X - toleranceFt && columnPoint.X <= floorBB.Max.X + toleranceFt &&
+                        columnPoint.Y >= floorBB.Min.Y - toleranceFt && columnPoint.Y <= floorBB.Max.Y + toleranceFt)
+                    {
+                        // Column is within floor XY bounds
+                        var columnBB = column.get_BoundingBox(null);
+                        if (columnBB != null)
+                        {
+                            double columnBase = columnBB.Min.Z;
+                            // Check if column base is near floor top or bottom
+                            if (Math.Abs(columnBase - floorBB.Max.Z) < toleranceFt ||
+                                Math.Abs(columnBase - floorBB.Min.Z) < toleranceFt)
+                            {
+                                isOnFloor = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (!isOnFloor)
+                {
+                    floatingColumns.Add((column, columnPoint));
+                }
+            }
+
+            if (floatingColumns.Count == 0)
+            {
+                result.AppendLine("  ✅ All columns are properly positioned on floors.");
+                result.AppendLine();
+                return 0;
+            }
+
+            result.AppendLine($"  ⚠️ Found {floatingColumns.Count} floating column(s):");
+            result.AppendLine();
+
+            foreach (var item in floatingColumns.Take(maxResults))
+            {
+                if (includeDetails)
+                {
+                    result.AppendLine($"    • ID: {item.column.Id.Value}");
+                    result.AppendLine($"      Type: {GetElementTypeName(item.column)}");
+                    result.AppendLine($"      Location: ({item.location.X * 0.3048:F2}m, {item.location.Y * 0.3048:F2}m)");
+                    result.AppendLine();
+                }
+                else
+                {
+                    result.Append($"{item.column.Id.Value}, ");
+                }
+            }
+
+            if (floatingColumns.Count > maxResults)
+            {
+                result.AppendLine($"  ... and {floatingColumns.Count - maxResults} more");
+            }
+            result.AppendLine();
+
+            return floatingColumns.Count;
+        }
+
+        /// <summary>
+        /// Check for beams not connected to columns or walls at their ends
+        /// </summary>
+        private int CheckBeamsNoSupport(StringBuilder result, Level filterLevel, double toleranceFt, bool includeDetails, int maxResults)
+        {
+            result.AppendLine("▶ BEAMS WITHOUT PROPER SUPPORT:");
+            result.AppendLine();
+
+            // Get all columns and walls as potential supports
+            var columns = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                .WhereElementIsNotElementType()
+                .ToList();
+
+            var walls = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_Walls)
+                .WhereElementIsNotElementType()
+                .Cast<Wall>()
+                .Where(w => w.WallType.Kind == WallKind.Basic) // Only structural walls
+                .Cast<Element>()
+                .ToList();
+
+            var supports = columns.Concat(walls).ToList();
+
+            if (supports.Count == 0)
+            {
+                result.AppendLine("  No columns or walls in project to check against.");
+                result.AppendLine();
+                return 0;
+            }
+
+            // Get support points/bounds
+            var supportBounds = new List<BoundingBoxXYZ>();
+            foreach (var support in supports)
+            {
+                var bb = support.get_BoundingBox(null);
+                if (bb != null) supportBounds.Add(bb);
+            }
+
+            // Get all beams
+            var beamsCollector = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_StructuralFraming)
+                .WhereElementIsNotElementType();
+
+            if (filterLevel != null)
+            {
+                beamsCollector = beamsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+            }
+
+            var beams = beamsCollector.ToList();
+            var unsupportedBeams = new List<(Element beam, string issue)>();
+
+            foreach (var beam in beams)
+            {
+                if (!(beam.Location is LocationCurve lc)) continue;
+
+                var curve = lc.Curve;
+                var startPoint = curve.GetEndPoint(0);
+                var endPoint = curve.GetEndPoint(1);
+
+                bool startSupported = IsPointNearSupport(startPoint, supportBounds, toleranceFt);
+                bool endSupported = IsPointNearSupport(endPoint, supportBounds, toleranceFt);
+
+                if (!startSupported && !endSupported)
+                {
+                    unsupportedBeams.Add((beam, "Both ends floating"));
+                }
+                else if (!startSupported)
+                {
+                    unsupportedBeams.Add((beam, "Start end floating"));
+                }
+                else if (!endSupported)
+                {
+                    unsupportedBeams.Add((beam, "End floating"));
+                }
+            }
+
+            if (unsupportedBeams.Count == 0)
+            {
+                result.AppendLine("  ✅ All beams are properly supported.");
+                result.AppendLine();
+                return 0;
+            }
+
+            result.AppendLine($"  ⚠️ Found {unsupportedBeams.Count} beam(s) without proper support:");
+            result.AppendLine();
+
+            foreach (var item in unsupportedBeams.Take(maxResults))
+            {
+                if (includeDetails)
+                {
+                    result.AppendLine($"    • ID: {item.beam.Id.Value}");
+                    result.AppendLine($"      Type: {GetElementTypeName(item.beam)}");
+                    result.AppendLine($"      Issue: {item.issue}");
+                    result.AppendLine();
+                }
+                else
+                {
+                    result.Append($"{item.beam.Id.Value} ({item.issue}), ");
+                }
+            }
+
+            if (unsupportedBeams.Count > maxResults)
+            {
+                result.AppendLine($"  ... and {unsupportedBeams.Count - maxResults} more");
+            }
+            result.AppendLine();
+
+            return unsupportedBeams.Count;
+        }
+
+        /// <summary>
+        /// Check if a point is near any support (column/wall)
+        /// </summary>
+        private bool IsPointNearSupport(XYZ point, List<BoundingBoxXYZ> supportBounds, double tolerance)
+        {
+            foreach (var bb in supportBounds)
+            {
+                // Check if point is within expanded bounding box
+                if (point.X >= bb.Min.X - tolerance && point.X <= bb.Max.X + tolerance &&
+                    point.Y >= bb.Min.Y - tolerance && point.Y <= bb.Max.Y + tolerance &&
+                    point.Z >= bb.Min.Z - tolerance && point.Z <= bb.Max.Z + tolerance)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Check for walls with unconnected ends (not joining other walls)
+        /// </summary>
+        private int CheckWallsNoConnection(StringBuilder result, Level filterLevel, double toleranceFt, bool includeDetails, int maxResults)
+        {
+            result.AppendLine("▶ WALLS WITH UNCONNECTED ENDS:");
+            result.AppendLine();
+
+            var wallsCollector = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_Walls)
+                .WhereElementIsNotElementType();
+
+            if (filterLevel != null)
+            {
+                wallsCollector = wallsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+            }
+
+            var walls = wallsCollector.Cast<Wall>().ToList();
+
+            if (walls.Count < 2)
+            {
+                result.AppendLine("  Not enough walls to check connections.");
+                result.AppendLine();
+                return 0;
+            }
+
+            // Get all wall endpoints
+            var wallEndpoints = new List<(Wall wall, XYZ start, XYZ end)>();
+            foreach (var wall in walls)
+            {
+                if (wall.Location is LocationCurve lc)
+                {
+                    var curve = lc.Curve;
+                    wallEndpoints.Add((wall, curve.GetEndPoint(0), curve.GetEndPoint(1)));
+                }
+            }
+
+            var disconnectedWalls = new List<(Wall wall, string issue)>();
+
+            foreach (var (wall, start, end) in wallEndpoints)
+            {
+                bool startConnected = false;
+                bool endConnected = false;
+
+                // Check if endpoints connect to other walls
+                foreach (var (otherWall, otherStart, otherEnd) in wallEndpoints)
+                {
+                    if (wall.Id == otherWall.Id) continue;
+
+                    // Check start connection
+                    if (!startConnected)
+                    {
+                        if (start.DistanceTo(otherStart) < toleranceFt ||
+                            start.DistanceTo(otherEnd) < toleranceFt ||
+                            IsPointOnLine(start, otherStart, otherEnd, toleranceFt))
+                        {
+                            startConnected = true;
+                        }
+                    }
+
+                    // Check end connection
+                    if (!endConnected)
+                    {
+                        if (end.DistanceTo(otherStart) < toleranceFt ||
+                            end.DistanceTo(otherEnd) < toleranceFt ||
+                            IsPointOnLine(end, otherStart, otherEnd, toleranceFt))
+                        {
+                            endConnected = true;
+                        }
+                    }
+
+                    if (startConnected && endConnected) break;
+                }
+
+                // Report disconnected ends
+                if (!startConnected && !endConnected)
+                {
+                    disconnectedWalls.Add((wall, "Both ends free"));
+                }
+                else if (!startConnected)
+                {
+                    disconnectedWalls.Add((wall, "Start end free"));
+                }
+                else if (!endConnected)
+                {
+                    disconnectedWalls.Add((wall, "End free"));
+                }
+            }
+
+            if (disconnectedWalls.Count == 0)
+            {
+                result.AppendLine("  ✅ All walls are properly connected.");
+                result.AppendLine();
+                return 0;
+            }
+
+            // Filter to only show walls with both ends free (more serious issue)
+            var bothEndsFree = disconnectedWalls.Where(w => w.issue == "Both ends free").ToList();
+            var oneEndFree = disconnectedWalls.Where(w => w.issue != "Both ends free").ToList();
+
+            result.AppendLine($"  ⚠️ Found {bothEndsFree.Count} wall(s) with both ends free:");
+            result.AppendLine($"  ⚠️ Found {oneEndFree.Count} wall(s) with one end free:");
+            result.AppendLine();
+
+            foreach (var item in bothEndsFree.Take(maxResults))
+            {
+                if (includeDetails)
+                {
+                    result.AppendLine($"    • ID: {item.wall.Id.Value} - {item.issue}");
+                    result.AppendLine($"      Type: {GetElementTypeName(item.wall)}");
+                    result.AppendLine();
+                }
+            }
+
+            result.AppendLine();
+            return disconnectedWalls.Count;
+        }
+
+        /// <summary>
+        /// Check if a point lies on a line segment
+        /// </summary>
+        private bool IsPointOnLine(XYZ point, XYZ lineStart, XYZ lineEnd, double tolerance)
+        {
+            // Check if point is on the infinite line
+            XYZ lineDir = (lineEnd - lineStart).Normalize();
+            XYZ toPoint = point - lineStart;
+            double projection = toPoint.DotProduct(lineDir);
+
+            // Check if projection is within line segment
+            double lineLength = lineStart.DistanceTo(lineEnd);
+            if (projection < -tolerance || projection > lineLength + tolerance)
+                return false;
+
+            // Check perpendicular distance
+            XYZ projectedPoint = lineStart + projection * lineDir;
+            return point.DistanceTo(projectedPoint) < tolerance;
+        }
+
+        /// <summary>
+        /// Check for doors/windows not properly hosted in walls
+        /// </summary>
+        private int CheckDoorsWindowsNoHost(StringBuilder result, Level filterLevel, bool includeDetails, int maxResults)
+        {
+            result.AppendLine("▶ DOORS/WINDOWS WITHOUT PROPER HOST:");
+            result.AppendLine();
+
+            var orphanElements = new List<(Element elem, string category)>();
+
+            // Check doors
+            var doorsCollector = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_Doors)
+                .WhereElementIsNotElementType();
+
+            if (filterLevel != null)
+            {
+                doorsCollector = doorsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+            }
+
+            foreach (var door in doorsCollector)
+            {
+                if (door is FamilyInstance fi)
+                {
+                    var host = fi.Host;
+                    if (host == null || !(host is Wall))
+                    {
+                        orphanElements.Add((door, "Door"));
+                    }
+                }
+            }
+
+            // Check windows
+            var windowsCollector = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_Windows)
+                .WhereElementIsNotElementType();
+
+            if (filterLevel != null)
+            {
+                windowsCollector = windowsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+            }
+
+            foreach (var window in windowsCollector)
+            {
+                if (window is FamilyInstance fi)
+                {
+                    var host = fi.Host;
+                    if (host == null || !(host is Wall))
+                    {
+                        orphanElements.Add((window, "Window"));
+                    }
+                }
+            }
+
+            if (orphanElements.Count == 0)
+            {
+                result.AppendLine("  ✅ All doors and windows are properly hosted in walls.");
+                result.AppendLine();
+                return 0;
+            }
+
+            result.AppendLine($"  ⚠️ Found {orphanElements.Count} element(s) without proper host:");
+            result.AppendLine();
+
+            foreach (var item in orphanElements.Take(maxResults))
+            {
+                if (includeDetails)
+                {
+                    result.AppendLine($"    • {item.category} ID: {item.elem.Id.Value}");
+                    result.AppendLine($"      Type: {GetElementTypeName(item.elem)}");
+                    result.AppendLine();
+                }
+            }
+
+            result.AppendLine();
+            return orphanElements.Count;
+        }
+
+        /// <summary>
+        /// Check for floors not supported by walls or columns
+        /// </summary>
+        private int CheckFloorsNoSupport(StringBuilder result, Level filterLevel, double toleranceFt, bool includeDetails, int maxResults)
+        {
+            result.AppendLine("▶ FLOORS WITHOUT PROPER SUPPORT:");
+            result.AppendLine();
+
+            // Get all supports (walls and columns)
+            var walls = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_Walls)
+                .WhereElementIsNotElementType()
+                .ToList();
+
+            var columns = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                .WhereElementIsNotElementType()
+                .ToList();
+
+            if (walls.Count == 0 && columns.Count == 0)
+            {
+                result.AppendLine("  No walls or columns to check support against.");
+                result.AppendLine();
+                return 0;
+            }
+
+            // Get support locations
+            var supportLocations = new List<BoundingBoxXYZ>();
+            foreach (var wall in walls)
+            {
+                var bb = wall.get_BoundingBox(null);
+                if (bb != null) supportLocations.Add(bb);
+            }
+            foreach (var column in columns)
+            {
+                var bb = column.get_BoundingBox(null);
+                if (bb != null) supportLocations.Add(bb);
+            }
+
+            // Get floors
+            var floorsCollector = new FilteredElementCollector(_document)
+                .OfCategory(BuiltInCategory.OST_Floors)
+                .WhereElementIsNotElementType();
+
+            if (filterLevel != null)
+            {
+                floorsCollector = floorsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+            }
+
+            var floors = floorsCollector.ToList();
+            var unsupportedFloors = new List<(Element floor, int supportCount)>();
+
+            foreach (var floor in floors)
+            {
+                var floorBB = floor.get_BoundingBox(null);
+                if (floorBB == null) continue;
+
+                double floorZ = floorBB.Min.Z;
+                int supportCount = 0;
+
+                // Count supports that are beneath this floor
+                foreach (var supportBB in supportLocations)
+                {
+                    // Check if support is beneath floor and overlaps in XY
+                    if (supportBB.Max.Z >= floorZ - toleranceFt &&
+                        supportBB.Min.Z <= floorZ + toleranceFt)
+                    {
+                        // Check XY overlap
+                        if (supportBB.Max.X >= floorBB.Min.X - toleranceFt &&
+                            supportBB.Min.X <= floorBB.Max.X + toleranceFt &&
+                            supportBB.Max.Y >= floorBB.Min.Y - toleranceFt &&
+                            supportBB.Min.Y <= floorBB.Max.Y + toleranceFt)
+                        {
+                            supportCount++;
+                        }
+                    }
+                }
+
+                // Floor should have at least 2 supports (walls/columns)
+                if (supportCount < 2)
+                {
+                    unsupportedFloors.Add((floor, supportCount));
+                }
+            }
+
+            if (unsupportedFloors.Count == 0)
+            {
+                result.AppendLine("  ✅ All floors have adequate support.");
+                result.AppendLine();
+                return 0;
+            }
+
+            result.AppendLine($"  ⚠️ Found {unsupportedFloors.Count} floor(s) with insufficient support:");
+            result.AppendLine();
+
+            foreach (var item in unsupportedFloors.Take(maxResults))
+            {
+                if (includeDetails)
+                {
+                    result.AppendLine($"    • ID: {item.floor.Id.Value}");
+                    result.AppendLine($"      Type: {GetElementTypeName(item.floor)}");
+                    result.AppendLine($"      Support count: {item.supportCount} (minimum 2 recommended)");
+                    result.AppendLine();
+                }
+            }
+
+            result.AppendLine();
+            return unsupportedFloors.Count;
+        }
+
+        /// <summary>
+        /// Analyzes floor connectivity - finds floors without walls/columns connected
+        /// </summary>
+        public string AnalyzeFloorConnections(string analysisType, string floorId = null, string levelName = null,
+            int minConnections = 3, double toleranceCm = 15, bool includeDetails = true, int maxResults = 50)
+        {
+            try
+            {
+                var result = new StringBuilder();
+                double toleranceFt = toleranceCm / 30.48;
+
+                result.AppendLine($"=== FLOOR CONNECTIVITY ANALYSIS ===");
+                result.AppendLine($"Tolerance: {toleranceCm} cm");
+                if (!string.IsNullOrEmpty(levelName))
+                    result.AppendLine($"Level filter: {levelName}");
+                result.AppendLine();
+
+                Level filterLevel = null;
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    filterLevel = FindLevelByName(levelName);
+                }
+
+                // Handle floor_details for specific floor
+                if (analysisType.ToLower() == "floor_details" && !string.IsNullOrEmpty(floorId))
+                {
+                    return AnalyzeSpecificFloorConnections(floorId, toleranceFt, includeDetails);
+                }
+
+                // Get all floors
+                var floorsCollector = new FilteredElementCollector(_document)
+                    .OfCategory(BuiltInCategory.OST_Floors)
+                    .WhereElementIsNotElementType();
+
+                if (filterLevel != null)
+                {
+                    floorsCollector = floorsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+                }
+
+                var floors = floorsCollector.ToList();
+
+                if (floors.Count == 0)
+                {
+                    return "No floors found in the project.";
+                }
+
+                // Get all walls and columns
+                var walls = new FilteredElementCollector(_document)
+                    .OfCategory(BuiltInCategory.OST_Walls)
+                    .WhereElementIsNotElementType()
+                    .ToList();
+
+                var columns = new FilteredElementCollector(_document)
+                    .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                    .WhereElementIsNotElementType()
+                    .ToList();
+
+                result.AppendLine($"Analyzing {floors.Count} floors against {walls.Count} walls and {columns.Count} columns...");
+                result.AppendLine();
+
+                // Analyze each floor
+                var floorAnalysis = new List<(Element floor, int wallCount, int columnCount, List<Element> connectedWalls, List<Element> connectedColumns)>();
+
+                foreach (var floor in floors)
+                {
+                    var floorBB = floor.get_BoundingBox(null);
+                    if (floorBB == null) continue;
+
+                    var connectedWalls = new List<Element>();
+                    var connectedColumns = new List<Element>();
+
+                    // Check walls connected to this floor
+                    foreach (var wall in walls)
+                    {
+                        if (IsElementConnectedToFloor(wall, floorBB, toleranceFt))
+                        {
+                            connectedWalls.Add(wall);
+                        }
+                    }
+
+                    // Check columns connected to this floor
+                    foreach (var column in columns)
+                    {
+                        if (IsElementConnectedToFloor(column, floorBB, toleranceFt))
+                        {
+                            connectedColumns.Add(column);
+                        }
+                    }
+
+                    floorAnalysis.Add((floor, connectedWalls.Count, connectedColumns.Count, connectedWalls, connectedColumns));
+                }
+
+                // Filter and display based on analysis type
+                switch (analysisType.ToLower())
+                {
+                    case "orphan_floors":
+                        var orphanFloors = floorAnalysis.Where(f => f.wallCount == 0 && f.columnCount == 0).ToList();
+                        result.AppendLine($"▶ ORPHAN FLOORS (no walls or columns connected):");
+                        result.AppendLine();
+
+                        if (orphanFloors.Count == 0)
+                        {
+                            result.AppendLine("  ✅ No orphan floors found! All floors have at least one connection.");
+                        }
+                        else
+                        {
+                            result.AppendLine($"  ⚠️ Found {orphanFloors.Count} orphan floor(s):");
+                            result.AppendLine();
+
+                            foreach (var item in orphanFloors.Take(maxResults))
+                            {
+                                result.AppendLine($"    • Floor ID: {item.floor.Id.Value}");
+                                result.AppendLine($"      Type: {GetElementTypeName(item.floor)}");
+                                var bb = item.floor.get_BoundingBox(null);
+                                if (bb != null)
+                                {
+                                    double areaM2 = (bb.Max.X - bb.Min.X) * (bb.Max.Y - bb.Min.Y) * 0.3048 * 0.3048;
+                                    result.AppendLine($"      Approx Area: {areaM2:F2} m²");
+                                }
+                                result.AppendLine();
+                            }
+                        }
+                        break;
+
+                    case "low_support":
+                        var lowSupportFloors = floorAnalysis
+                            .Where(f => (f.wallCount + f.columnCount) < minConnections && (f.wallCount + f.columnCount) > 0)
+                            .OrderBy(f => f.wallCount + f.columnCount)
+                            .ToList();
+
+                        result.AppendLine($"▶ FLOORS WITH LOW SUPPORT (less than {minConnections} connections):");
+                        result.AppendLine();
+
+                        if (lowSupportFloors.Count == 0)
+                        {
+                            result.AppendLine($"  ✅ All floors have at least {minConnections} connections.");
+                        }
+                        else
+                        {
+                            result.AppendLine($"  ⚠️ Found {lowSupportFloors.Count} floor(s) with low support:");
+                            result.AppendLine();
+
+                            foreach (var item in lowSupportFloors.Take(maxResults))
+                            {
+                                int totalConnections = item.wallCount + item.columnCount;
+                                result.AppendLine($"    • Floor ID: {item.floor.Id.Value}");
+                                result.AppendLine($"      Type: {GetElementTypeName(item.floor)}");
+                                result.AppendLine($"      Connections: {totalConnections} ({item.wallCount} walls, {item.columnCount} columns)");
+                                result.AppendLine();
+                            }
+                        }
+                        break;
+
+                    case "full_analysis":
+                    default:
+                        // Sort by total connections (ascending - show problematic first)
+                        var sortedFloors = floorAnalysis.OrderBy(f => f.wallCount + f.columnCount).ToList();
+
+                        result.AppendLine($"▶ FULL FLOOR CONNECTIVITY ANALYSIS:");
+                        result.AppendLine();
+
+                        // Statistics
+                        int orphanCount = floorAnalysis.Count(f => f.wallCount == 0 && f.columnCount == 0);
+                        int lowSupportCount = floorAnalysis.Count(f => (f.wallCount + f.columnCount) < minConnections);
+                        double avgConnections = floorAnalysis.Average(f => f.wallCount + f.columnCount);
+
+                        result.AppendLine($"  📊 Statistics:");
+                        result.AppendLine($"     Total floors: {floors.Count}");
+                        result.AppendLine($"     Orphan floors (0 connections): {orphanCount}");
+                        result.AppendLine($"     Low support floors (<{minConnections}): {lowSupportCount}");
+                        result.AppendLine($"     Average connections per floor: {avgConnections:F1}");
+                        result.AppendLine();
+
+                        if (includeDetails)
+                        {
+                            result.AppendLine($"  📋 Floor Details (sorted by connection count):");
+                            result.AppendLine();
+
+                            foreach (var item in sortedFloors.Take(maxResults))
+                            {
+                                int totalConnections = item.wallCount + item.columnCount;
+                                string status = totalConnections == 0 ? "⛔ ORPHAN" :
+                                                totalConnections < minConnections ? "⚠️ LOW" : "✅ OK";
+
+                                result.AppendLine($"    {status} Floor ID: {item.floor.Id.Value}");
+                                result.AppendLine($"       Walls: {item.wallCount}, Columns: {item.columnCount}");
+                                result.AppendLine();
+                            }
+                        }
+                        break;
+                }
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error analyzing floor connections: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Analyzes connections for a specific floor by ID
+        /// </summary>
+        private string AnalyzeSpecificFloorConnections(string floorId, double toleranceFt, bool includeDetails)
+        {
+            try
+            {
+                if (!long.TryParse(floorId, out long id))
+                {
+                    return "Error: Invalid floor ID format.";
+                }
+
+                var floor = _document.GetElement(new ElementId(id));
+                if (floor == null)
+                {
+                    return $"Error: Floor with ID {floorId} not found.";
+                }
+
+                var floorBB = floor.get_BoundingBox(null);
+                if (floorBB == null)
+                {
+                    return "Error: Could not get floor bounding box.";
+                }
+
+                var result = new StringBuilder();
+                result.AppendLine($"=== FLOOR CONNECTION DETAILS ===");
+                result.AppendLine();
+                result.AppendLine($"Floor ID: {floor.Id.Value}");
+                result.AppendLine($"Type: {GetElementTypeName(floor)}");
+
+                double areaM2 = (floorBB.Max.X - floorBB.Min.X) * (floorBB.Max.Y - floorBB.Min.Y) * 0.3048 * 0.3048;
+                result.AppendLine($"Approx Area: {areaM2:F2} m²");
+                result.AppendLine();
+
+                // Get all walls and columns
+                var walls = new FilteredElementCollector(_document)
+                    .OfCategory(BuiltInCategory.OST_Walls)
+                    .WhereElementIsNotElementType()
+                    .ToList();
+
+                var columns = new FilteredElementCollector(_document)
+                    .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                    .WhereElementIsNotElementType()
+                    .ToList();
+
+                var connectedWalls = new List<Element>();
+                var connectedColumns = new List<Element>();
+
+                foreach (var wall in walls)
+                {
+                    if (IsElementConnectedToFloor(wall, floorBB, toleranceFt))
+                    {
+                        connectedWalls.Add(wall);
+                    }
+                }
+
+                foreach (var column in columns)
+                {
+                    if (IsElementConnectedToFloor(column, floorBB, toleranceFt))
+                    {
+                        connectedColumns.Add(column);
+                    }
+                }
+
+                result.AppendLine($"▶ CONNECTED WALLS: {connectedWalls.Count}");
+                if (includeDetails && connectedWalls.Count > 0)
+                {
+                    result.AppendLine();
+                    foreach (var wall in connectedWalls.Take(20))
+                    {
+                        result.AppendLine($"    • Wall ID: {wall.Id.Value} - {GetElementTypeName(wall)}");
+                    }
+                    if (connectedWalls.Count > 20)
+                    {
+                        result.AppendLine($"    ... and {connectedWalls.Count - 20} more walls");
+                    }
+                }
+                result.AppendLine();
+
+                result.AppendLine($"▶ CONNECTED COLUMNS: {connectedColumns.Count}");
+                if (includeDetails && connectedColumns.Count > 0)
+                {
+                    result.AppendLine();
+                    foreach (var column in connectedColumns.Take(20))
+                    {
+                        result.AppendLine($"    • Column ID: {column.Id.Value} - {GetElementTypeName(column)}");
+                    }
+                    if (connectedColumns.Count > 20)
+                    {
+                        result.AppendLine($"    ... and {connectedColumns.Count - 20} more columns");
+                    }
+                }
+                result.AppendLine();
+
+                int totalConnections = connectedWalls.Count + connectedColumns.Count;
+                if (totalConnections == 0)
+                {
+                    result.AppendLine("⛔ STATUS: ORPHAN FLOOR - No walls or columns connected!");
+                }
+                else if (totalConnections < 3)
+                {
+                    result.AppendLine($"⚠️ STATUS: LOW SUPPORT - Only {totalConnections} connection(s)");
+                }
+                else
+                {
+                    result.AppendLine($"✅ STATUS: OK - {totalConnections} connections");
+                }
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error analyzing floor: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Checks if an element (wall/column) is connected to a floor
+        /// </summary>
+        private bool IsElementConnectedToFloor(Element element, BoundingBoxXYZ floorBB, double tolerance)
+        {
+            try
+            {
+                var elemBB = element.get_BoundingBox(null);
+                if (elemBB == null) return false;
+
+                // Check if element's base or top is near the floor's elevation
+                double floorTop = floorBB.Max.Z;
+                double floorBottom = floorBB.Min.Z;
+
+                bool zConnected = (Math.Abs(elemBB.Min.Z - floorTop) < tolerance) ||
+                                  (Math.Abs(elemBB.Max.Z - floorBottom) < tolerance) ||
+                                  (Math.Abs(elemBB.Min.Z - floorBottom) < tolerance) ||
+                                  (Math.Abs(elemBB.Max.Z - floorTop) < tolerance) ||
+                                  (elemBB.Min.Z <= floorTop + tolerance && elemBB.Max.Z >= floorBottom - tolerance);
+
+                if (!zConnected) return false;
+
+                // Check XY overlap
+                bool xOverlap = elemBB.Max.X >= floorBB.Min.X - tolerance && elemBB.Min.X <= floorBB.Max.X + tolerance;
+                bool yOverlap = elemBB.Max.Y >= floorBB.Min.Y - tolerance && elemBB.Min.Y <= floorBB.Max.Y + tolerance;
+
+                return xOverlap && yOverlap;
+            }
+            catch
+            {
+                return false;
             }
         }
     }

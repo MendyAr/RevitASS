@@ -1,10 +1,13 @@
 """
 Gemini API client with function calling support
+Using the NEW google-genai SDK (not google.generativeai)
+Based on: docs/GeminiGuide/FunctionCalling.md and docs/GeminiGuide/Gemini3.md
 """
+import os
 import base64
-import google.generativeai as genai
-import google.ai.generativelanguage as glm
 from typing import List, Dict, Any, Optional
+from google import genai
+from google.genai import types
 from config import settings
 from tools.query_tools import QUERY_TOOLS
 from tools.command_tools import COMMAND_TOOLS
@@ -19,73 +22,55 @@ class GeminiClient:
 
         Args:
             system_prompt: The system instruction for the model.
-                          Passed once to GenerativeModel, NOT in chat history!
-                          This saves tokens on every message.
         """
-        genai.configure(api_key=settings.GEMINI_API_KEY)
+        # Set API key in environment for the client
+        os.environ["GOOGLE_API_KEY"] = settings.GEMINI_API_KEY
 
-        # Build function declarations using protos
+        # Create the client
+        self.client = genai.Client()
+
+        # Store model name and system prompt
+        self.model_name = settings.GEMINI_MODEL
+        self.system_prompt = system_prompt
+
+        # Build function declarations
         all_tools = QUERY_TOOLS + COMMAND_TOOLS
-        tools = self._build_tools(all_tools)
+        self.tools = self._build_tools(all_tools)
 
-        # Create the model with tools AND system_instruction
-        # system_instruction is NOT part of conversation history - saves tokens!
-        self.model = genai.GenerativeModel(
-            model_name=settings.GEMINI_MODEL,
-            tools=tools,
-            system_instruction=system_prompt  # Native Gemini feature - not in history!
-        )
-        self.conversation = None
+        # Conversation history
+        self.history: List[types.Content] = []
 
-    def _build_tools(self, tool_definitions: List[Dict]) -> List:
+    def _build_tools(self, tool_definitions: List[Dict]) -> List[types.Tool]:
         """Build Gemini tools from our tool definitions"""
         function_declarations = []
 
         for tool in tool_definitions:
-            # Build parameter properties
-            properties = {}
-            for prop_name, prop_schema in tool["parameters"]["properties"].items():
-                prop_type = self._get_type(prop_schema.get("type", "string"))
-                properties[prop_name] = glm.Schema(
-                    type=prop_type,
-                    description=prop_schema.get("description", "")
-                )
-
-            # Create function declaration
-            func_decl = glm.FunctionDeclaration(
-                name=tool["name"],
-                description=tool["description"],
-                parameters=glm.Schema(
-                    type=glm.Type.OBJECT,
-                    properties=properties,
-                    required=tool["parameters"].get("required", [])
-                )
-            )
+            # Create function declaration dict matching the API format
+            func_decl = {
+                "name": tool["name"],
+                "description": tool["description"],
+                "parameters": tool["parameters"]
+            }
             function_declarations.append(func_decl)
 
-        # Return as a Tool
-        return [glm.Tool(function_declarations=function_declarations)]
-
-    def _get_type(self, type_str: str) -> glm.Type:
-        """Convert JSON schema type to Gemini Type"""
-        type_mapping = {
-            "string": glm.Type.STRING,
-            "number": glm.Type.NUMBER,
-            "integer": glm.Type.INTEGER,
-            "boolean": glm.Type.BOOLEAN,
-            "object": glm.Type.OBJECT,
-            "array": glm.Type.ARRAY
-        }
-        return type_mapping.get(type_str.lower(), glm.Type.STRING)
+        # Return as Tool with function_declarations
+        return [types.Tool(function_declarations=function_declarations)]
 
     def start_conversation(self):
-        """
-        Start a new conversation.
+        """Start a new conversation by clearing history"""
+        self.history = []
 
-        Note: System prompt is already set in GenerativeModel via system_instruction.
-        No need to pass it here - this keeps the chat history clean and saves tokens!
-        """
-        self.conversation = self.model.start_chat(history=[])
+        # Add system prompt as first user message if provided
+        if self.system_prompt:
+            # System instruction is passed via config, not in history
+            pass
+
+    def _get_config(self) -> types.GenerateContentConfig:
+        """Get generation config with tools and system instruction"""
+        return types.GenerateContentConfig(
+            tools=self.tools,
+            system_instruction=self.system_prompt
+        )
 
     async def send_message(self, user_message: str) -> Dict[str, Any]:
         """
@@ -98,37 +83,53 @@ class GeminiClient:
             "error": str (for error)
         }
         """
-        if not self.conversation:
-            return {"type": "error", "error": "Conversation not started"}
-
         try:
-            response = self.conversation.send_message(user_message)
+            # Add user message to history
+            user_content = types.Content(
+                role="user",
+                parts=[types.Part(text=user_message)]
+            )
+            self.history.append(user_content)
 
-            # Check if response contains function call
-            for part in response.parts:
-                if fn_call := part.function_call:
+            # Send request
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=self.history,
+                config=self._get_config()
+            )
+
+            # Check for function call
+            if response.candidates and response.candidates[0].content:
+                model_content = response.candidates[0].content
+
+                # Add model response to history
+                self.history.append(model_content)
+
+                for part in model_content.parts:
+                    if part.function_call:
+                        fn_call = part.function_call
+                        return {
+                            "type": "function_call",
+                            "function_name": fn_call.name,
+                            "function_args": dict(fn_call.args) if fn_call.args else {}
+                        }
+
+                # Regular text response
+                text_parts = []
+                for part in model_content.parts:
+                    if part.text:
+                        text_parts.append(part.text)
+
+                if text_parts:
                     return {
-                        "type": "function_call",
-                        "function_name": fn_call.name,
-                        "function_args": dict(fn_call.args)
+                        "type": "text",
+                        "content": "".join(text_parts)
                     }
 
-            # Regular text response - extract from parts
-            text_parts = []
-            for part in response.parts:
-                if hasattr(part, 'text') and part.text:
-                    text_parts.append(part.text)
-
-            if text_parts:
-                return {
-                    "type": "text",
-                    "content": "".join(text_parts)
-                }
-            else:
-                return {
-                    "type": "error",
-                    "error": "No text content in response"
-                }
+            return {
+                "type": "error",
+                "error": "No valid response from model"
+            }
 
         except Exception as e:
             return {
@@ -141,19 +142,16 @@ class GeminiClient:
         Send a message with an image attachment
         Returns same format as send_message
         """
-        if not self.conversation:
-            return {"type": "error", "error": "Conversation not started"}
-
         try:
-            # Decode base64 to bytes for Gemini API
+            # Decode base64 to bytes
             image_bytes = base64.b64decode(image_base64)
 
-            # Create content parts with image using glm.Part with inline_data
+            # Create content parts with image
             parts = []
 
-            # Add image as inline_data using the proper format
-            image_part = glm.Part(
-                inline_data=glm.Blob(
+            # Add image as inline_data
+            image_part = types.Part(
+                inline_data=types.Blob(
                     mime_type="image/png",
                     data=image_bytes
                 )
@@ -162,37 +160,49 @@ class GeminiClient:
 
             # Add text message if provided
             if user_message:
-                parts.append(glm.Part(text=user_message))
+                parts.append(types.Part(text=user_message))
 
-            # Create content and send
-            content = glm.Content(parts=parts)
-            response = self.conversation.send_message(content)
+            # Create content and add to history
+            user_content = types.Content(role="user", parts=parts)
+            self.history.append(user_content)
 
-            # Check if response contains function call
-            for part in response.parts:
-                if fn_call := part.function_call:
+            # Send request
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=self.history,
+                config=self._get_config()
+            )
+
+            # Check for function call
+            if response.candidates and response.candidates[0].content:
+                model_content = response.candidates[0].content
+                self.history.append(model_content)
+
+                for part in model_content.parts:
+                    if part.function_call:
+                        fn_call = part.function_call
+                        return {
+                            "type": "function_call",
+                            "function_name": fn_call.name,
+                            "function_args": dict(fn_call.args) if fn_call.args else {}
+                        }
+
+                # Regular text response
+                text_parts = []
+                for part in model_content.parts:
+                    if part.text:
+                        text_parts.append(part.text)
+
+                if text_parts:
                     return {
-                        "type": "function_call",
-                        "function_name": fn_call.name,
-                        "function_args": dict(fn_call.args)
+                        "type": "text",
+                        "content": "".join(text_parts)
                     }
 
-            # Regular text response - extract from parts
-            text_parts = []
-            for part in response.parts:
-                if hasattr(part, 'text') and part.text:
-                    text_parts.append(part.text)
-
-            if text_parts:
-                return {
-                    "type": "text",
-                    "content": "".join(text_parts)
-                }
-            else:
-                return {
-                    "type": "text",
-                    "content": "התמונה התקבלה ונותחה."
-                }
+            return {
+                "type": "text",
+                "content": "התמונה התקבלה ונותחה."
+            }
 
         except Exception as e:
             return {
@@ -205,50 +215,57 @@ class GeminiClient:
         Send function result back to Gemini
         Returns same format as send_message - can be text, function_call, or error
         """
-        if not self.conversation:
-            return {"type": "error", "error": "Conversation not started"}
-
         try:
-            # Create function response using protos
-            response = self.conversation.send_message(
-                glm.Content(
-                    parts=[
-                        glm.Part(
-                            function_response=glm.FunctionResponse(
-                                name=function_name,
-                                response={"result": function_result}
-                            )
-                        )
-                    ]
-                )
+            # Create function response part using the correct format
+            function_response_part = types.Part.from_function_response(
+                name=function_name,
+                response={"result": function_result}
             )
 
-            # Check if Gemini wants to call another function (chained function calls)
-            for part in response.parts:
-                if fn_call := part.function_call:
+            # Add to history as user content
+            user_content = types.Content(
+                role="user",
+                parts=[function_response_part]
+            )
+            self.history.append(user_content)
+
+            # Send request
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=self.history,
+                config=self._get_config()
+            )
+
+            # Check for another function call (chained function calls)
+            if response.candidates and response.candidates[0].content:
+                model_content = response.candidates[0].content
+                self.history.append(model_content)
+
+                for part in model_content.parts:
+                    if part.function_call:
+                        fn_call = part.function_call
+                        return {
+                            "type": "function_call",
+                            "function_name": fn_call.name,
+                            "function_args": dict(fn_call.args) if fn_call.args else {}
+                        }
+
+                # Regular text response
+                text_parts = []
+                for part in model_content.parts:
+                    if part.text:
+                        text_parts.append(part.text)
+
+                if text_parts:
                     return {
-                        "type": "function_call",
-                        "function_name": fn_call.name,
-                        "function_args": dict(fn_call.args)
+                        "type": "text",
+                        "content": "".join(text_parts)
                     }
 
-            # Extract text from parts safely
-            text_parts = []
-            for part in response.parts:
-                if hasattr(part, 'text') and part.text:
-                    text_parts.append(part.text)
-
-            if text_parts:
-                return {
-                    "type": "text",
-                    "content": "".join(text_parts)
-                }
-            else:
-                # No text and no function call - return a default message
-                return {
-                    "type": "text",
-                    "content": "הפעולה הושלמה בהצלחה."
-                }
+            return {
+                "type": "text",
+                "content": "הפעולה הושלמה בהצלחה."
+            }
 
         except Exception as e:
             return {

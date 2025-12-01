@@ -8,10 +8,23 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <Deterministic>true</Deterministic>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <RootNamespace>RevitGeminiChat</RootNamespace>
+    <AssemblyName>RevitGeminiChat_NET8</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
 
     <!-- Enable XAML compilation -->
     <InternalMarkupCompilation>true</InternalMarkupCompilation>
   </PropertyGroup>
+
+  <!-- Include source files from organized structure -->
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Page Include="src\UI\*.xaml" />
+  </ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <DebugSymbols>true</DebugSymbols>

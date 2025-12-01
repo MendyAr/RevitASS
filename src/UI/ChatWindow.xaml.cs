@@ -518,6 +518,70 @@ namespace RevitGeminiChat
                     case "listAllWindowTypes":
                         return _contextProvider.ListAllWindowTypes();
 
+                    case "calculateElementVolume":
+                        return _contextProvider.CalculateElementVolume(
+                            args["categoryName"]?.ToString(),
+                            args["levelName"]?.ToString(),
+                            args["wallFunction"]?.ToString(),
+                            args["includeDetails"]?.ToObject<bool>() ?? true
+                        );
+
+                    case "findOverlappingElements":
+                        return _contextProvider.FindOverlappingElements(
+                            args["categoryName"]?.ToString(),
+                            args["levelName"]?.ToString(),
+                            args["tolerance"]?.ToObject<double>() ?? 10
+                        );
+
+                    case "findElementsByDimensions":
+                        return _contextProvider.FindElementsByDimensions(
+                            args["categoryName"]?.ToString(),
+                            args["minHeight"]?.ToObject<double?>(),
+                            args["maxHeight"]?.ToObject<double?>(),
+                            args["minWidth"]?.ToObject<double?>(),
+                            args["maxWidth"]?.ToObject<double?>(),
+                            args["levelName"]?.ToString(),
+                            args["listElements"]?.ToObject<bool>() ?? true
+                        );
+
+                    case "measureDistanceBetweenElements":
+                        return _contextProvider.MeasureDistanceBetweenElements(
+                            args["elementId1"]?.ToString(),
+                            args["elementId2"]?.ToString(),
+                            args["categoryName"]?.ToString(),
+                            args["levelName"]?.ToString(),
+                            args["analysisType"]?.ToString() ?? "statistics",
+                            args["maxResults"]?.ToObject<int>() ?? 10
+                        );
+
+                    case "findMultiLevelElements":
+                        return _contextProvider.FindMultiLevelElements(
+                            args["categoryName"]?.ToString(),
+                            args["minLevelsSpanned"]?.ToObject<int>() ?? 2,
+                            args["includeDetails"]?.ToObject<bool>() ?? true,
+                            args["maxResults"]?.ToObject<int>() ?? 50
+                        );
+
+                    case "findDisconnectedElements":
+                        return _contextProvider.FindDisconnectedElements(
+                            args["checkType"]?.ToString(),
+                            args["levelName"]?.ToString(),
+                            args["tolerance"]?.ToObject<double>() ?? 10,
+                            args["includeDetails"]?.ToObject<bool>() ?? true,
+                            args["maxResults"]?.ToObject<int>() ?? 50
+                        );
+
+                    case "analyzeFloorConnections":
+                        return _contextProvider.AnalyzeFloorConnections(
+                            args["analysisType"]?.ToString(),
+                            args["floorId"]?.ToString(),
+                            args["levelName"]?.ToString(),
+                            args["minConnections"]?.ToObject<int>() ?? 3,
+                            args["tolerance"]?.ToObject<double>() ?? 15,
+                            args["includeDetails"]?.ToObject<bool>() ?? true,
+                            args["maxResults"]?.ToObject<int>() ?? 50
+                        );
+
                     // Command functions - execute via Idling event (write operations)
                     // These run asynchronously and return when Revit processes them
                     case "createWall":
@@ -562,15 +626,15 @@ namespace RevitGeminiChat
                 Text = message,
                 Foreground = Brushes.White,
                 FontSize = 14,
-                TextWrapping = TextWrapping.Wrap
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 22,
+                FontFamily = new FontFamily("Segoe UI, Arial, David, Tahoma")
             };
 
-            // Detect Hebrew text and set RTL
-            if (ContainsHebrew(message))
-            {
-                textBlock.FlowDirection = FlowDirection.RightToLeft;
-                textBlock.TextAlignment = TextAlignment.Right;
-            }
+            // Detect dominant direction based on first significant character
+            var direction = GetTextDirection(message);
+            textBlock.FlowDirection = direction;
+            textBlock.TextAlignment = direction == FlowDirection.RightToLeft ? TextAlignment.Right : TextAlignment.Left;
 
             border.Child = textBlock;
             MessagePanel.Children.Add(border);
@@ -615,15 +679,15 @@ namespace RevitGeminiChat
                     Text = message,
                     Foreground = Brushes.White,
                     FontSize = 14,
-                    TextWrapping = TextWrapping.Wrap
+                    TextWrapping = TextWrapping.Wrap,
+                    LineHeight = 22,
+                    FontFamily = new FontFamily("Segoe UI, Arial, David, Tahoma")
                 };
 
-                // Detect Hebrew text and set RTL
-                if (ContainsHebrew(message))
-                {
-                    textBlock.FlowDirection = FlowDirection.RightToLeft;
-                    textBlock.TextAlignment = TextAlignment.Right;
-                }
+                // Detect dominant direction
+                var direction = GetTextDirection(message);
+                textBlock.FlowDirection = direction;
+                textBlock.TextAlignment = direction == FlowDirection.RightToLeft ? TextAlignment.Right : TextAlignment.Left;
 
                 stackPanel.Children.Add(textBlock);
             }
@@ -640,24 +704,44 @@ namespace RevitGeminiChat
                 Style = (Style)FindResource("AIMessageStyle")
             };
 
-            var textBlock = new TextBlock
-            {
-                Foreground = new SolidColorBrush(Color.FromRgb(224, 224, 224)),
-                FontSize = 14,
-                TextWrapping = TextWrapping.Wrap
-            };
+            // Create a StackPanel for better line-by-line handling
+            var stackPanel = new StackPanel();
 
-            // Detect Hebrew text and set RTL
-            if (ContainsHebrew(message))
+            // Split message into paragraphs for better BiDi handling
+            var paragraphs = message.Split(new[] { "\n\n" }, StringSplitOptions.None);
+
+            foreach (var paragraph in paragraphs)
             {
-                textBlock.FlowDirection = FlowDirection.RightToLeft;
-                textBlock.TextAlignment = TextAlignment.Right;
+                if (string.IsNullOrWhiteSpace(paragraph)) continue;
+
+                var textBlock = new TextBlock
+                {
+                    Foreground = new SolidColorBrush(Color.FromRgb(230, 230, 230)),
+                    FontSize = 14,
+                    TextWrapping = TextWrapping.Wrap,
+                    LineHeight = 22,
+                    FontFamily = new FontFamily("Segoe UI, Arial, David, Tahoma"),
+                    Margin = new Thickness(0, 0, 0, 8)
+                };
+
+                // Detect direction per paragraph
+                var direction = GetTextDirection(paragraph);
+                textBlock.FlowDirection = direction;
+                textBlock.TextAlignment = direction == FlowDirection.RightToLeft ? TextAlignment.Right : TextAlignment.Left;
+
+                // Parse and format the paragraph
+                textBlock.Inlines.AddRange(ParseMessageParagraph(paragraph));
+
+                stackPanel.Children.Add(textBlock);
             }
 
-            // Parse and format the message (handle markdown-like formatting)
-            textBlock.Inlines.AddRange(ParseMessage(message));
+            // Remove margin from last element
+            if (stackPanel.Children.Count > 0 && stackPanel.Children[stackPanel.Children.Count - 1] is TextBlock lastBlock)
+            {
+                lastBlock.Margin = new Thickness(0);
+            }
 
-            border.Child = textBlock;
+            border.Child = stackPanel;
             MessagePanel.Children.Add(border);
             ScrollToBottom();
         }
@@ -683,44 +767,41 @@ namespace RevitGeminiChat
             ScrollToBottom();
         }
 
-        private IEnumerable<Inline> ParseMessage(string message)
+        private IEnumerable<Inline> ParseMessageParagraph(string paragraph)
         {
             var inlines = new List<Inline>();
 
-            // Split by lines
-            var lines = message.Split(new[] { "\n", "\r\n" }, StringSplitOptions.None);
+            // Split by lines within paragraph
+            var lines = paragraph.Split(new[] { "\n", "\r\n" }, StringSplitOptions.None);
 
             for (int i = 0; i < lines.Length; i++)
             {
                 string line = lines[i];
 
-                // Handle bullet points
-                if (line.TrimStart().StartsWith("•") || line.TrimStart().StartsWith("-") || line.TrimStart().StartsWith("✅") || line.TrimStart().StartsWith("❌"))
+                // Handle bullet points with special formatting
+                if (line.TrimStart().StartsWith("*") && !line.TrimStart().StartsWith("**"))
                 {
-                    inlines.Add(new Run(line)
+                    // Hebrew/English bullet point - replace * with bullet
+                    line = line.TrimStart();
+                    if (line.StartsWith("* "))
                     {
-                        FontWeight = FontWeights.Normal
-                    });
-                }
-                // Handle bold (simple **text** detection)
-                else if (line.Contains("**"))
-                {
-                    var parts = line.Split(new[] { "**" }, StringSplitOptions.None);
-                    for (int j = 0; j < parts.Length; j++)
-                    {
-                        if (j % 2 == 1) // Odd indices are bold
-                        {
-                            inlines.Add(new Run(parts[j]) { FontWeight = FontWeights.Bold });
-                        }
-                        else
-                        {
-                            inlines.Add(new Run(parts[j]));
-                        }
+                        line = "• " + line.Substring(2);
                     }
+                    else if (line.StartsWith("*"))
+                    {
+                        line = "• " + line.Substring(1);
+                    }
+                    inlines.AddRange(ParseFormattedLine(line));
+                }
+                else if (line.TrimStart().StartsWith("•") || line.TrimStart().StartsWith("-") ||
+                         line.TrimStart().StartsWith("✅") || line.TrimStart().StartsWith("❌") ||
+                         line.TrimStart().StartsWith("→") || line.TrimStart().StartsWith("◦"))
+                {
+                    inlines.AddRange(ParseFormattedLine(line));
                 }
                 else
                 {
-                    inlines.Add(new Run(line));
+                    inlines.AddRange(ParseFormattedLine(line));
                 }
 
                 // Add line break except for last line
@@ -733,10 +814,101 @@ namespace RevitGeminiChat
             return inlines;
         }
 
+        private IEnumerable<Inline> ParseFormattedLine(string line)
+        {
+            var inlines = new List<Inline>();
+
+            // Handle bold (simple **text** detection)
+            if (line.Contains("**"))
+            {
+                var parts = line.Split(new[] { "**" }, StringSplitOptions.None);
+                for (int j = 0; j < parts.Length; j++)
+                {
+                    if (j % 2 == 1) // Odd indices are bold
+                    {
+                        inlines.Add(new Run(parts[j])
+                        {
+                            FontWeight = FontWeights.SemiBold,
+                            Foreground = new SolidColorBrush(Color.FromRgb(255, 255, 255))
+                        });
+                    }
+                    else if (!string.IsNullOrEmpty(parts[j]))
+                    {
+                        inlines.Add(new Run(parts[j]));
+                    }
+                }
+            }
+            // Handle ID highlighting (ID: number pattern)
+            else if (line.Contains("ID:"))
+            {
+                var idx = line.IndexOf("ID:");
+                if (idx > 0)
+                {
+                    inlines.Add(new Run(line.Substring(0, idx)));
+                }
+
+                // Find the ID value
+                var remaining = line.Substring(idx);
+                var endIdx = remaining.IndexOfAny(new[] { ' ', ',', ')' , '\n' });
+                var idPart = endIdx > 0 ? remaining.Substring(0, endIdx) : remaining;
+                var afterId = endIdx > 0 ? remaining.Substring(endIdx) : "";
+
+                inlines.Add(new Run(idPart)
+                {
+                    Foreground = new SolidColorBrush(Color.FromRgb(129, 140, 248)), // Indigo color for IDs
+                    FontFamily = new FontFamily("Consolas, Courier New")
+                });
+
+                if (!string.IsNullOrEmpty(afterId))
+                {
+                    inlines.Add(new Run(afterId));
+                }
+            }
+            else
+            {
+                inlines.Add(new Run(line));
+            }
+
+            return inlines;
+        }
+
         private void ScrollToBottom()
         {
             ScrollViewer.ScrollToBottom();
             ScrollViewer.UpdateLayout();
+        }
+
+        /// <summary>
+        /// Determines the dominant text direction based on the first significant character
+        /// </summary>
+        private FlowDirection GetTextDirection(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return FlowDirection.LeftToRight;
+
+            // Skip leading whitespace, punctuation, symbols, and numbers
+            foreach (char c in text)
+            {
+                // Skip whitespace, punctuation, digits, and common symbols
+                if (char.IsWhiteSpace(c) || char.IsPunctuation(c) || char.IsDigit(c) ||
+                    char.IsSymbol(c) || c == '*' || c == '-' || c == '•' || c == ':' ||
+                    c == '(' || c == ')' || c == '[' || c == ']' || c == '/' || c == '\\')
+                    continue;
+
+                // Hebrew Unicode range
+                if (c >= 0x0590 && c <= 0x05FF)
+                    return FlowDirection.RightToLeft;
+
+                // Arabic Unicode range
+                if (c >= 0x0600 && c <= 0x06FF)
+                    return FlowDirection.RightToLeft;
+
+                // If we find a Latin/other LTR character first
+                if (char.IsLetter(c))
+                    return FlowDirection.LeftToRight;
+            }
+
+            // Default to LTR if no clear direction found
+            return FlowDirection.LeftToRight;
         }
 
         /// <summary>
@@ -756,13 +928,66 @@ namespace RevitGeminiChat
             return false;
         }
 
+        private bool _isClosing;
+
+        protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            if (_isClosing)
+            {
+                base.OnClosing(e);
+                return;
+            }
+
+            _isClosing = true;
+
+            // Unsubscribe from WebSocket events first to prevent callbacks during cleanup
+            if (_wsClient != null)
+            {
+                _wsClient.Connected -= OnWebSocketConnected;
+                _wsClient.Disconnected -= OnWebSocketDisconnected;
+                _wsClient.MessageReceived -= OnWebSocketMessageReceived;
+                _wsClient.Error -= OnWebSocketError;
+            }
+
+            // Stop animations
+            try
+            {
+                _thinkingAnimation?.Stop(this);
+            }
+            catch
+            {
+                // Ignore animation errors during close
+            }
+
+            // Cancel any pending operations
+            _cancellationTokenSource?.Cancel();
+
+            // Unregister Revit idling handler
+            _commandHandler?.UnregisterIdlingHandler();
+
+            // Disconnect WebSocket gracefully
+            if (_wsClient != null)
+            {
+                try
+                {
+                    await _wsClient.DisconnectAsync();
+                }
+                catch
+                {
+                    // Ignore disconnect errors during close
+                }
+                finally
+                {
+                    _wsClient.Dispose();
+                }
+            }
+
+            base.OnClosing(e);
+        }
+
         protected override void OnClosed(EventArgs e)
         {
             base.OnClosed(e);
-            _thinkingAnimation?.Stop(this);
-            _cancellationTokenSource?.Cancel();
-            _commandHandler?.UnregisterIdlingHandler();
-            _wsClient?.DisconnectAsync();
         }
     }
 }

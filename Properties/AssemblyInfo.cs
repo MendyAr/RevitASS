@@ -1,11 +1,11 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("RevitGeminiChat")]
+[assembly: AssemblyTitle("Structor")]
 [assembly: AssemblyDescription("Revit AI Assistant powered by Google Gemini")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("RevitGeminiChat")]
+[assembly: AssemblyProduct("Structor")]
 [assembly: AssemblyCopyright("Copyright © 2024")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

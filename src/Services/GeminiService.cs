@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace RevitGeminiChat
+namespace Structor
 {
     public static class GeminiService
     {

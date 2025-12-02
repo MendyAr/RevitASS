@@ -1,7 +1,7 @@
-<Window x:Class="RevitGeminiChat.ChatWindow"
+<Window x:Class="Structor.ChatWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="BuildEd - AI Assistant"
+        Title="Structor - AI Assistant"
         Height="700" Width="520"
         WindowStartupLocation="CenterScreen"
         Background="#121212"
@@ -208,13 +208,13 @@
                             <GradientStop Color="#7C3AED" Offset="1"/>
                         </LinearGradientBrush>
                     </Border.Background>
-                    <TextBlock Text="B" Foreground="White" FontSize="22" FontWeight="Bold"
+                    <TextBlock Text="S" Foreground="White" FontSize="22" FontWeight="Bold"
                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
                 <!-- Title -->
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="BuildEd" Foreground="#F5F5F5" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="Structor" Foreground="#F5F5F5" FontSize="18" FontWeight="SemiBold"/>
                     <TextBlock Text="AI Assistant for Revit 2026" Foreground="#808080" FontSize="11"/>
                 </StackPanel>
 

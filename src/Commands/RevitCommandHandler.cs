@@ -1,11 +1,14 @@
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using Newtonsoft.Json.Linq;
+using Structor.Core.Abstractions;
+using Structor.Core.Cache;
+using Structor.Queries;
 using System;
 using System.Collections.Concurrent;
 using System.Threading.Tasks;
 
-namespace RevitGeminiChat.Commands
+namespace Structor.Commands
 {
     /// <summary>
     /// Request for executing a command in Revit
@@ -25,7 +28,8 @@ namespace RevitGeminiChat.Commands
     public class RevitCommandHandler
     {
         private readonly UIDocument _uidoc;
-        private readonly CommandExecutor _executor;
+        private readonly CommandFacade _facade;
+        private readonly IElementCache _cache;
         private readonly ConcurrentQueue<CommandRequest> _pendingRequests;
         private UIApplication _uiApp;
         private bool _isRegistered;
@@ -33,7 +37,8 @@ namespace RevitGeminiChat.Commands
         public RevitCommandHandler(UIDocument uidoc)
         {
             _uidoc = uidoc ?? throw new ArgumentNullException(nameof(uidoc));
-            _executor = new CommandExecutor(uidoc);
+            _cache = new ElementCache(uidoc.Document);
+            _facade = new CommandFacade(uidoc, _cache);
             _pendingRequests = new ConcurrentQueue<CommandRequest>();
             _isRegistered = false;
         }
@@ -114,7 +119,7 @@ namespace RevitGeminiChat.Commands
             switch (request.FunctionName)
             {
                 case "createWall":
-                    return _executor.CreateWall(
+                    return _facade.CreateWall(
                         args["gridStart"]?.ToString(),
                         args["gridEnd"]?.ToString(),
                         args["levelName"]?.ToString(),
@@ -127,19 +132,19 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "modifyElementParameter":
-                    return _executor.ModifyElementParameter(
+                    return _facade.ModifyElementParameter(
                         args["elementId"]?.ToString(),
                         args["parameterName"]?.ToString(),
                         args["newValue"]?.ToString()
                     );
 
                 case "deleteElement":
-                    return _executor.DeleteElement(
+                    return _facade.DeleteElement(
                         args["elementId"]?.ToString()
                     );
 
                 case "moveElement":
-                    return _executor.MoveElement(
+                    return _facade.MoveElement(
                         args["elementId"]?.ToString(),
                         args["deltaX"]?.ToObject<double>() ?? 0,
                         args["deltaY"]?.ToObject<double>() ?? 0,
@@ -147,7 +152,7 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "createDoor":
-                    return _executor.CreateDoor(
+                    return _facade.CreateDoor(
                         args["wallId"]?.ToString(),
                         args["positionAlongWall"]?.ToObject<double>() ?? 0,
                         args["levelName"]?.ToString(),
@@ -155,7 +160,7 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "createWindow":
-                    return _executor.CreateWindow(
+                    return _facade.CreateWindow(
                         args["wallId"]?.ToString(),
                         args["positionAlongWall"]?.ToObject<double>() ?? 0,
                         args["sillHeight"]?.ToObject<double>() ?? 900,
@@ -164,14 +169,14 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "createFloor":
-                    return _executor.CreateFloor(
+                    return _facade.CreateFloor(
                         args["levelName"]?.ToString(),
                         args["boundaryPoints"]?.ToString(),
                         args["floorType"]?.ToString()
                     );
 
                 case "createRoom":
-                    return _executor.CreateRoom(
+                    return _facade.CreateRoom(
                         args["levelName"]?.ToString(),
                         args["x"]?.ToObject<double>() ?? 0,
                         args["y"]?.ToObject<double>() ?? 0,
@@ -180,7 +185,7 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "deleteElementsByFilter":
-                    return _executor.DeleteElementsByFilter(
+                    return _facade.DeleteElementsByFilter(
                         args["categoryName"]?.ToString(),
                         args["levelName"]?.ToString(),
                         args["wallFunction"]?.ToString(),
@@ -188,7 +193,7 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "createColumn":
-                    return _executor.CreateColumn(
+                    return _facade.CreateColumn(
                         args["gridX"]?.ToString(),
                         args["gridY"]?.ToString(),
                         args["baseLevelName"]?.ToString(),
@@ -197,7 +202,7 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "createBeam":
-                    return _executor.CreateBeam(
+                    return _facade.CreateBeam(
                         args["startGridX"]?.ToString(),
                         args["startGridY"]?.ToString(),
                         args["endGridX"]?.ToString(),
@@ -207,7 +212,7 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "createCeiling":
-                    return _executor.CreateCeiling(
+                    return _facade.CreateCeiling(
                         args["levelName"]?.ToString(),
                         args["boundaryPoints"]?.ToString(),
                         args["ceilingType"]?.ToString(),
@@ -215,7 +220,7 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "createGrid":
-                    return _executor.CreateGrid(
+                    return _facade.CreateGrid(
                         args["gridName"]?.ToString(),
                         args["startX"]?.ToObject<double>() ?? 0,
                         args["startY"]?.ToObject<double>() ?? 0,
@@ -224,13 +229,13 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "createLevel":
-                    return _executor.CreateLevel(
+                    return _facade.CreateLevel(
                         args["levelName"]?.ToString(),
                         args["elevation"]?.ToObject<double>() ?? 0
                     );
 
                 case "deleteElementsBetweenGrids":
-                    return _executor.DeleteElementsBetweenGrids(
+                    return _facade.DeleteElementsBetweenGrids(
                         args["gridName1"]?.ToString(),
                         args["gridName2"]?.ToString(),
                         args["categoryName"]?.ToString(),
@@ -239,7 +244,7 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "copyElement":
-                    return _executor.CopyElement(
+                    return _facade.CopyElement(
                         args["elementId"]?.ToString(),
                         args["deltaX"]?.ToObject<double>() ?? 0,
                         args["deltaY"]?.ToObject<double>() ?? 0,
@@ -247,35 +252,35 @@ namespace RevitGeminiChat.Commands
                     );
 
                 case "copyElementToLevel":
-                    return _executor.CopyElementToLevel(
+                    return _facade.CopyElementToLevel(
                         args["elementId"]?.ToString(),
                         args["targetLevelName"]?.ToString()
                     );
 
                 case "rotateElement":
-                    return _executor.RotateElement(
+                    return _facade.RotateElement(
                         args["elementId"]?.ToString(),
                         args["angle"]?.ToObject<double>() ?? 0
                     );
 
                 case "getWallOpenings":
-                    var contextProvider = new RevitContextProvider(_uidoc.Document, _uidoc);
-                    return contextProvider.GetWallOpenings(
+                    var queryFacade = new QueryFacade(_uidoc.Document, _uidoc);
+                    return queryFacade.GetWallOpenings(
                         args["wallId"]?.ToString(),
                         args["includeDetails"]?.ToObject<bool>() ?? true
                     );
 
                 case "analyzeWallOpenings":
-                    contextProvider = new RevitContextProvider(_uidoc.Document, _uidoc);
-                    return contextProvider.AnalyzeWallOpenings(
+                    queryFacade = new QueryFacade(_uidoc.Document, _uidoc);
+                    return queryFacade.AnalyzeWallOpenings(
                         args["levelName"]?.ToString(),
                         args["wallFunction"]?.ToString(),
                         args["includeDetails"]?.ToObject<bool>() ?? true
                     );
 
                 case "getOpeningsByType":
-                    contextProvider = new RevitContextProvider(_uidoc.Document, _uidoc);
-                    return contextProvider.GetOpeningsByType(
+                    queryFacade = new QueryFacade(_uidoc.Document, _uidoc);
+                    return queryFacade.GetOpeningsByType(
                         args["openingType"]?.ToString(),
                         args["levelName"]?.ToString(),
                         args["includeDetails"]?.ToObject<bool>() ?? true,

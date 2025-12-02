@@ -1,9 +1,10 @@
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using RevitGeminiChat.Commands;
+using Structor.Commands;
+using Structor.Queries;
 
-namespace RevitGeminiChat
+namespace Structor
 {
     [Transaction(TransactionMode.Manual)]
     [Regeneration(RegenerationOption.Manual)]
@@ -21,17 +22,17 @@ namespace RevitGeminiChat
                 UIDocument uidoc = uiApp.ActiveUIDocument;
                 Document doc = uidoc.Document;
 
-                // Create context provider with UIDocument for selection tracking
-                RevitContextProvider contextProvider = new RevitContextProvider(doc, uidoc);
+                // Create query facade for all read operations
+                QueryFacade queryFacade = new QueryFacade(doc, uidoc);
 
-                // Create command handler (no longer IExternalEventHandler)
+                // Create command handler for write operations
                 RevitCommandHandler commandHandler = new RevitCommandHandler(uidoc);
 
                 // Register the Idling event handler for fast command execution
                 commandHandler.RegisterIdlingHandler(uiApp);
 
-                // Create and open the chat window with context and command handler
-                ChatWindow window = new ChatWindow(contextProvider, commandHandler);
+                // Create and open the chat window with query facade and command handler
+                ChatWindow window = new ChatWindow(queryFacade, commandHandler);
 
                 // Show() - Modeless window (allows working in Revit while chatting)
                 window.Show();

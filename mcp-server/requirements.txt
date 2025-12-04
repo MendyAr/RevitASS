@@ -1,8 +1,0 @@
-# Core dependencies - NEW Gemini SDK
-google-genai>=1.0.0
-websockets>=12.0
-pydantic>=2.5.0
-
-# Data & Utils
-python-dotenv>=1.0.0
-pydantic-settings>=2.1.0

@@ -1,384 +1,363 @@
-# Revit Plugin Modular Architecture Refactoring Plan
+# Production-Ready Refactoring Plan: Structor AI Assistant
 
-## Problem Statement
-The codebase has scalability issues with 3 massive files:
-- **RevitContextProvider.cs** - 4,727 lines (50%+ of C# code)
-- **CommandExecutor.cs** - 1,799 lines
-- **ChatWindow.xaml.cs** - 1,014 lines
+## Overview
 
-Current architecture: Only 4 folders, no interfaces, tightly coupled.
+Migrate from localhost WebSocket architecture to cloud HTTPS REST API.
 
-## Goals
-1. No file exceeds 500 lines
-2. Clear separation of concerns
-3. Proper interfaces for testability
-4. Scalable folder structure
-5. Practical for a plugin (not over-engineered)
+**Current:** `Revit (C#) ←WebSocket localhost:8765→ Python Server → Gemini API`
 
-## Key Decisions
-- **Facade Pattern**: Use `QueryFacade` and `CommandFacade` to aggregate modules (simpler DI, backward compatible)
-- **Namespaces**: Hierarchical (`RevitGeminiChat.Queries.Walls`, `RevitGeminiChat.Commands.Creation`, etc.)
-- **Python**: Include in refactoring scope
-- **Execution**: Phased approach - complete one phase, test, then proceed
+**Target:** `Revit (C#) ←HTTPS→ Cloud FastAPI Server (AWS/Azure/GCP) → Gemini API`
+
+## User Decisions
+- **Cloud Provider:** AWS / Azure / GCP (production-grade)
+- **AI Provider:** Gemini (default, single provider for now)
+- **Project Structure:** Monorepo with reorganized folders
+- **Old mcp-server:** DELETE after migration
 
 ---
 
-## Proposed Folder Structure
+## 1. New Project Structure
+
+### Python Cloud Server (NEW: `structor-cloud/`)
+
+```
+structor-cloud/
+├── app/
+│   ├── __init__.py
+│   ├── main.py                      # FastAPI entry point
+│   ├── config.py                    # Environment-based settings
+│   ├── dependencies.py              # Dependency injection
+│   │
+│   ├── api/v1/
+│   │   ├── router.py                # API version router
+│   │   └── endpoints/
+│   │       ├── chat.py              # POST /message, /function-response, /cancel
+│   │       ├── sessions.py          # POST /sessions, DELETE /sessions/{id}
+│   │       └── health.py            # GET /health
+│   │
+│   ├── core/
+│   │   ├── security.py              # API key validation
+│   │   ├── exceptions.py            # Custom error handlers
+│   │   └── middleware.py            # CORS, logging
+│   │
+│   ├── services/
+│   │   ├── ai_client.py             # Abstract AI interface
+│   │   ├── claude_client.py         # Claude/Anthropic implementation
+│   │   ├── gemini_client.py         # Gemini implementation
+│   │   └── session_manager.py       # In-memory session storage
+│   │
+│   ├── models/
+│   │   ├── requests.py              # Pydantic request DTOs
+│   │   └── responses.py             # Pydantic response DTOs
+│   │
+│   └── tools/                       # Migrated from mcp-server/tools/
+│       ├── __init__.py
+│       ├── registry.py              # Centralized tool registry
+│       ├── queries/                 # 21 query tools (unchanged)
+│       └── commands/                # 19 command tools (unchanged)
+│
+├── requirements.txt
+├── Dockerfile
+├── railway.toml
+└── .env.example
+```
+
+### C# Revit Add-in (Refactored)
 
 ```
 src/
-├── Core/
-│   ├── Abstractions/                    # Interfaces
-│   │   ├── IRevitContext.cs
-│   │   ├── IElementCache.cs
-│   │   └── ICommandExecutor.cs
-│   ├── Cache/
-│   │   ├── ElementCache.cs
-│   │   └── CacheLookupHelpers.cs
-│   ├── Helpers/
-│   │   ├── UnitConversions.cs
-│   │   ├── GridHelpers.cs
-│   │   ├── GeometryHelpers.cs
-│   │   └── CategoryMapper.cs
-│   └── Command.cs                       # Entry point (existing)
-│
-├── Queries/                             # From RevitContextProvider
-│   ├── Context/
-│   │   ├── ProjectContextProvider.cs
-│   │   └── ProjectStatisticsProvider.cs
-│   ├── Elements/
-│   │   ├── ElementFinder.cs
-│   │   ├── ElementDetailsProvider.cs
-│   │   └── ElementDimensionsProvider.cs
-│   ├── Listing/
-│   │   ├── GridLister.cs
-│   │   ├── LevelLister.cs
-│   │   └── TypeLister.cs
-│   ├── Walls/
-│   │   ├── WallAnalyzer.cs
-│   │   └── WallOpeningsAnalyzer.cs
-│   ├── Floors/
-│   │   ├── FloorAnalyzer.cs
-│   │   └── FloorConnectionAnalyzer.cs
-│   ├── Spatial/
-│   │   ├── VolumeCalculator.cs
-│   │   ├── DistanceCalculator.cs
-│   │   ├── OverlapDetector.cs
-│   │   └── DisconnectionDetector.cs
-│   └── QueryFacade.cs                   # Aggregates all providers
-│
-├── Commands/                            # From CommandExecutor
-│   ├── Creation/
-│   │   ├── WallCreator.cs
-│   │   ├── OpeningCreator.cs
-│   │   ├── FloorCeilingCreator.cs
-│   │   ├── StructuralCreator.cs
-│   │   ├── GridLevelCreator.cs
-│   │   └── RoomCreator.cs
-│   ├── Modification/
-│   │   ├── ElementModifier.cs
-│   │   └── ElementCopier.cs
-│   ├── Deletion/
-│   │   └── ElementDeleter.cs
-│   ├── CommandFacade.cs                 # Aggregates all commands
-│   └── RevitCommandHandler.cs           # Existing (Idling handler)
-│
 ├── Services/
-│   ├── Communication/
-│   │   ├── WebSocketClient.cs           # Existing
-│   │   └── MessageProtocol.cs
-│   └── FunctionRouting/
-│       ├── FunctionRouter.cs
-│       └── FunctionRegistry.cs
+│   ├── CloudApiClient.cs            # NEW - replaces WebSocketClient
+│   └── FunctionRouting/             # (unchanged)
 │
-├── UI/
-│   ├── ChatWindow.xaml                  # Existing
-│   ├── ChatWindow.xaml.cs               # Simplified
-│   └── Components/
-│       ├── MessageDisplay.cs
-│       ├── MessageParser.cs
-│       ├── ImageHandler.cs
-│       └── TextDirectionHelper.cs
+├── Core/
+│   └── Configuration/
+│       └── AppSettings.cs           # NEW - settings management
 │
-└── Extensions/
-    └── RevitExtensions.cs
+├── Commands/                        # (unchanged - all 9 files)
+├── Queries/                         # (unchanged - all 18 files)
+└── UI/
+    ├── ChatWindow.xaml.cs           # MODIFIED - HTTP instead of WebSocket
+    └── Components/                  # (unchanged)
 ```
 
 ---
 
-## Split Strategy
+## 2. API Endpoints Design
 
-### RevitContextProvider.cs (4,727 lines -> 17 files)
+### Base URL
+- Production: `https://structor-api.railway.app/api/v1`
+- Development: `http://localhost:8000/api/v1`
 
-| New File | Methods | Est. Lines |
-|----------|---------|------------|
-| `Queries/Context/ProjectContextProvider.cs` | GetProjectContext, GetSelectedElementsContext | ~200 |
-| `Queries/Context/ProjectStatisticsProvider.cs` | GetProjectStatistics, GetElementCounts | ~150 |
-| `Queries/Elements/ElementFinder.cs` | FindElementsBetweenGrids, FindElementsByCategory, FindElementsByLevel | ~250 |
-| `Queries/Elements/ElementDetailsProvider.cs` | GetElementDetails, FormatSingleElementDetails | ~200 |
-| `Queries/Elements/ElementDimensionsProvider.cs` | FindElementsByDimensions, GetElementDimensions | ~400 |
-| `Queries/Listing/GridLister.cs` | ListAllGrids, FindGridByName | ~100 |
-| `Queries/Listing/LevelLister.cs` | ListAllLevels, FindLevelByName | ~100 |
-| `Queries/Listing/TypeLister.cs` | ListAllWallTypes, ListAllDoorTypes, ListAllWindowTypes | ~250 |
-| `Queries/Walls/WallAnalyzer.cs` | GetWallsByType, IsStructuralWall | ~250 |
-| `Queries/Walls/WallOpeningsAnalyzer.cs` | GetWallOpenings, AnalyzeWallOpenings, GetOpeningsByType | ~500 |
-| `Queries/Floors/FloorAnalyzer.cs` | GetFloorsByLevel, GetFloorArea | ~250 |
-| `Queries/Floors/FloorConnectionAnalyzer.cs` | AnalyzeFloorConnections | ~400 |
-| `Queries/Spatial/VolumeCalculator.cs` | CalculateElementVolume, GetElementVolume | ~300 |
-| `Queries/Spatial/DistanceCalculator.cs` | MeasureDistanceBetweenElements | ~350 |
-| `Queries/Spatial/OverlapDetector.cs` | FindOverlappingElements, CheckElementOverlap | ~300 |
-| `Queries/Spatial/DisconnectionDetector.cs` | FindDisconnectedElements, FindMultiLevelElements | ~400 |
-| `Queries/QueryFacade.cs` | Aggregates all providers | ~150 |
+### Authentication
+All endpoints require header: `X-API-Key: sk_structor_xxxx`
 
-### CommandExecutor.cs (1,799 lines -> 12 files)
+### Endpoints
 
-| New File | Methods | Est. Lines |
-|----------|---------|------------|
-| `Core/Cache/ElementCache.cs` | InitializeCache, InvalidateCache | ~150 |
-| `Core/Cache/CacheLookupHelpers.cs` | FindGrid, FindLevel, FindWallType, etc. | ~150 |
-| `Commands/Creation/WallCreator.cs` | CreateWall | ~200 |
-| `Commands/Creation/OpeningCreator.cs` | CreateDoor, CreateWindow | ~200 |
-| `Commands/Creation/FloorCeilingCreator.cs` | CreateFloor, CreateCeiling | ~200 |
-| `Commands/Creation/StructuralCreator.cs` | CreateColumn, CreateBeam | ~200 |
-| `Commands/Creation/GridLevelCreator.cs` | CreateGrid, CreateLevel | ~100 |
-| `Commands/Creation/RoomCreator.cs` | CreateRoom | ~70 |
-| `Commands/Modification/ElementModifier.cs` | ModifyElementParameter, MoveElement, RotateElement | ~200 |
-| `Commands/Modification/ElementCopier.cs` | CopyElement, CopyElementToLevel | ~150 |
-| `Commands/Deletion/ElementDeleter.cs` | DeleteElement, DeleteElementsByFilter | ~250 |
-| `Commands/CommandFacade.cs` | Aggregates all commands | ~150 |
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | `/health` | Health check |
+| POST | `/sessions` | Create session with project context |
+| DELETE | `/sessions/{id}` | Close session |
+| POST | `/chat/message` | Send user message |
+| POST | `/chat/function-response` | Return function result to AI |
+| POST | `/chat/cancel` | Cancel pending request |
 
-### ChatWindow.xaml.cs (1,014 lines -> 6 files)
+### Request/Response Examples
 
-| New File | Methods | Est. Lines |
-|----------|---------|------------|
-| `Services/FunctionRouting/FunctionRouter.cs` | ExecuteFunctionAsync (30+ cases) | ~250 |
-| `Services/FunctionRouting/FunctionRegistry.cs` | Function name mapping | ~100 |
-| `UI/Components/MessageDisplay.cs` | AddUserMessage, AddAIMessage, AddSystemMessage | ~200 |
-| `UI/Components/MessageParser.cs` | ParseMessageParagraph, ParseFormattedLine | ~100 |
-| `UI/Components/ImageHandler.cs` | Image attachment logic | ~100 |
-| `UI/Components/TextDirectionHelper.cs` | RTL/LTR detection | ~50 |
-| `UI/ChatWindow.xaml.cs` (simplified) | Event handlers, lifecycle | ~250 |
+**Create Session:**
+```json
+POST /sessions
+{
+  "project_context": "Project: Building A\nLevels: L1, L2...",
+  "preferred_language": "he",
+  "ai_provider": "claude"
+}
+→ { "session_id": "uuid", "expires_at": "..." }
+```
+
+**Send Message:**
+```json
+POST /chat/message
+{
+  "session_id": "uuid",
+  "message": "כמה קירות יש בקומה 1?",
+  "image_base64": null
+}
+→ { "type": "function_call", "request_id": "uuid",
+    "function_name": "getWallsByType", "function_args": {...} }
+```
+
+**Function Response:**
+```json
+POST /chat/function-response
+{
+  "session_id": "uuid",
+  "request_id": "uuid",
+  "function_name": "getWallsByType",
+  "result": "{\"count\": 15, ...}"
+}
+→ { "type": "text", "content": "יש 15 קירות בקומה 1" }
+```
 
 ---
 
-## Interfaces to Introduce
+## 3. Files to Create/Modify/Delete
+
+### Python Side
+
+| Action | File | Notes |
+|--------|------|-------|
+| CREATE | `structor-cloud/` (entire folder) | New FastAPI project |
+| MIGRATE | `mcp-server/tools/*` | Copy to `structor-cloud/app/tools/` |
+| DELETE | `mcp-server/` (entire folder) | After migration complete |
+
+### C# Side
+
+| Action | File | Notes |
+|--------|------|-------|
+| CREATE | `src/Services/CloudApiClient.cs` | HTTP client (replaces WebSocket) |
+| CREATE | `src/Core/Configuration/AppSettings.cs` | Settings management |
+| MODIFY | `src/UI/ChatWindow.xaml.cs` | Use CloudApiClient |
+| DELETE | `src/Services/WebSocketClient.cs` | Replaced |
+| DELETE | `src/Services/GeminiService.cs` | AI in cloud now |
+
+---
+
+## 4. Key Implementation Details
+
+### 4.1 Session Manager (In-Memory)
+
+```python
+@dataclass
+class Session:
+    session_id: str
+    project_context: str
+    preferred_language: str
+    ai_provider: str
+    conversation_history: List[Message]
+    created_at: datetime
+    last_activity: datetime
+    is_cancelled: bool = False
+
+class SessionManager:
+    _sessions: Dict[str, Session] = {}
+    _ttl = timedelta(minutes=60)
+    _max_sessions = 100
+
+    # Auto-cleanup expired sessions every 5 minutes
+    # LRU eviction when max_sessions reached
+```
+
+### 4.2 AI Client Interface
+
+```python
+class AIClient(ABC):
+    @abstractmethod
+    async def send_message(self, message, history, system_prompt, tools, image) -> Response
+
+    @abstractmethod
+    async def send_function_response(self, fn_name, fn_result, history, ...) -> Response
+```
+
+Implementations: `ClaudeClient`, `GeminiClient`
+
+### 4.3 CloudApiClient (C#)
 
 ```csharp
-// IRevitContext - All query operations
-public interface IRevitContext
+public class CloudApiClient : IDisposable
 {
-    string GetProjectContext();
-    string GetSelectedElementsContext();
-    string FindElementsByCategory(string categoryName, string levelName = null, int limit = 50);
-    // ... all 25 query methods
+    public async Task<bool> CreateSessionAsync(string projectContext, string language, string aiProvider)
+    public async Task<ChatResponse> SendMessageAsync(string message, string imageBase64, CancellationToken ct)
+    public async Task<ChatResponse> SendFunctionResponseAsync(string functionName, string result, CancellationToken ct)
+    public async Task CancelAsync()
+    public async Task DisconnectAsync()
 }
+```
 
-// IElementCache - Caching system
-public interface IElementCache
-{
-    void Initialize();
-    void Invalidate();
-    Grid FindGrid(string name);
-    Level FindLevel(string name);
-    WallType FindWallType(string name);
-    // ... type finders
-}
+### 4.4 ChatWindow Flow Change
 
-// ICommandExecutor - All write operations
-public interface ICommandExecutor
-{
-    void InvalidateCache();
-    string CreateWall(...);
-    string CreateDoor(...);
-    // ... all command methods
-}
+```
+BEFORE (WebSocket):
+1. Connect WebSocket
+2. Send init message
+3. Receive function_call → execute → send function_response → receive next
+4. Event-driven (async receive loop)
 
-// IFunctionRouter - Function call routing
-public interface IFunctionRouter
+AFTER (HTTP):
+1. POST /sessions (create)
+2. POST /chat/message
+3. If function_call: execute locally → POST /chat/function-response → loop
+4. Request-response (await each call)
+```
+
+---
+
+## 5. Configuration
+
+### Environment Variables (.env)
+
+```env
+# AI Provider Keys (REQUIRED)
+CLAUDE_API_KEY=sk-ant-xxxx
+GEMINI_API_KEY=AIzaSyxxxx
+
+# Client Authentication
+STRUCTOR_API_KEY=sk_structor_xxxx
+
+# AI Settings
+DEFAULT_AI_PROVIDER=claude
+CLAUDE_MODEL=claude-sonnet-4-20250514
+GEMINI_MODEL=gemini-2.5-flash
+
+# Server
+HOST=0.0.0.0
+PORT=8000
+
+# Sessions
+SESSION_TTL_MINUTES=60
+MAX_SESSIONS=100
+```
+
+### C# Settings File (`%AppData%/Structor/settings.json`)
+
+```json
 {
-    Task<string> ExecuteAsync(string functionName, JObject args);
-    bool IsQueryFunction(string functionName);
-    bool IsCommandFunction(string functionName);
+  "CloudApiUrl": "https://structor-api.railway.app",
+  "ApiKey": "sk_structor_xxxx",
+  "PreferredLanguage": "he",
+  "AiProvider": "claude"
 }
 ```
 
 ---
 
-## Migration Strategy (7 Phases)
+## 6. Deployment
 
-**Approach**: Complete each phase fully, test/build, then proceed to next phase.
+### Railway (Recommended)
 
-### Phase 1: Extract Helpers (Low Risk) - C#
-1. Create `Core/Helpers/UnitConversions.cs` - Extract `* 304.8` conversions
-2. Create `Core/Helpers/CategoryMapper.cs` - Extract `GetBuiltInCategory`
-3. Create `Core/Helpers/GridHelpers.cs` - Extract grid intersection logic
-4. Create `Core/Helpers/GeometryHelpers.cs` - Extract bounding box helpers
-**Test**: Build solution, verify no regressions
+```toml
+# railway.toml
+[build]
+builder = "nixpacks"
 
-### Phase 2: Extract Cache System (Medium Risk) - C#
-5. Create `Core/Abstractions/IElementCache.cs`
-6. Create `Core/Cache/ElementCache.cs`
-7. Create `Core/Cache/CacheLookupHelpers.cs`
-8. Update CommandExecutor to use new cache
-**Test**: Build, test cache initialization and invalidation
+[deploy]
+startCommand = "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+healthcheckPath = "/api/v1/health"
+```
 
-### Phase 3: Split CommandExecutor (Medium Risk) - C#
-9. Create all `Commands/Creation/*.cs` files (6 files)
-10. Create all `Commands/Modification/*.cs` files (2 files)
-11. Create `Commands/Deletion/ElementDeleter.cs`
-12. Create `Commands/CommandFacade.cs`
-13. Update RevitCommandHandler to use CommandFacade
-**Test**: Build, test element creation/modification in Revit
+### Requirements
 
-### Phase 4: Split RevitContextProvider (Medium Risk) - C#
-14. Create `Core/Abstractions/IRevitContext.cs`
-15. Create all `Queries/**/*.cs` files (16 files)
-16. Create `Queries/QueryFacade.cs`
-**Test**: Build, test all query functions via chat
-
-### Phase 5: Split ChatWindow (Lower Risk) - C#
-17. Create `Services/FunctionRouting/*.cs` files (2 files)
-18. Create all `UI/Components/*.cs` files (4 files)
-19. Simplify ChatWindow.xaml.cs
-**Test**: Build, test full chat interaction workflow
-
-### Phase 6: Python Refactoring
-20. Create new folder structure under `mcp-server/`
-21. Split `query_tools.py` into 3 modules
-22. Split `command_tools.py` into 3 modules
-23. Move services to `services/` folder
-24. Create `main.py` entry point
-25. Update all imports
-**Test**: Run Python server, verify WebSocket communication
-
-### Phase 7: Cleanup
-26. Create `Extensions/RevitExtensions.cs`
-27. Update all namespaces to hierarchical structure
-28. Remove original large files (now empty)
-29. Update `.csproj` with new file references
-**Test**: Full end-to-end test of all functionality
-
----
-
-## File Count Summary
-
-| Area | Before | After |
-|------|--------|-------|
-| Core | 1 file | 8 files |
-| Queries | 1 file | 17 files |
-| Commands | 2 files | 12 files |
-| Services | 1 file | 4 files |
-| UI | 2 files | 6 files |
-| **Total** | **7 files** | **47 files** |
-
-All files target 100-400 lines (under 500-line limit).
-
----
-
-## Critical Files to Modify
-
-1. `src/Core/RevitContextProvider.cs` - Decompose into 17 query files
-2. `src/Commands/CommandExecutor.cs` - Decompose into 12 command files
-3. `src/UI/ChatWindow.xaml.cs` - Simplify, extract 6 component files
-4. `src/Commands/RevitCommandHandler.cs` - Update to use CommandFacade
-5. `src/Core/Command.cs` - Update as composition root
-
----
-
-## Dependency Injection Approach
-
-Simple constructor injection (no DI container needed for a plugin):
-
-```csharp
-// In Command.cs (entry point)
-public Result Execute(...)
-{
-    IElementCache cache = new ElementCache(doc);
-    ICommandExecutor commandExecutor = new CommandFacade(uidoc, cache);
-    IRevitContext queryFacade = new QueryFacade(doc, uidoc);
-
-    RevitCommandHandler commandHandler = new RevitCommandHandler(uidoc, commandExecutor);
-    ChatWindow window = new ChatWindow(queryFacade, commandHandler);
-    window.Show();
-
-    return Result.Succeeded;
-}
+```
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+pydantic==2.5.3
+pydantic-settings==2.1.0
+anthropic==0.40.0
+google-genai==0.3.0
+python-multipart==0.0.6
 ```
 
 ---
 
-## Python MCP Server Refactoring
+## 7. Implementation Phases
 
-### Current State (mcp-server/ - 1,538 lines, 6 files)
-- `tools/query_tools.py` - 498 lines
-- `tools/command_tools.py` - 487 lines
-- `gemini_client.py` - 274 lines
-- `websocket_server.py` - 248 lines
-- `config.py` - 30 lines
+### Phase 1: Cloud Server
+1. Create `structor-cloud/` project structure
+2. Implement `config.py` with environment variables
+3. Implement `session_manager.py` (in-memory)
+4. Implement `ai_client.py` interface + `claude_client.py`
+5. Implement API endpoints (`sessions.py`, `chat.py`, `health.py`)
+6. Migrate tool definitions from `mcp-server/tools/`
+7. Add security middleware (API key auth)
+8. Test locally with curl/Postman
 
-### Proposed Structure
+### Phase 2: C# Client
+1. Create `CloudApiClient.cs`
+2. Create `AppSettings.cs`
+3. Modify `ChatWindow.xaml.cs` to use HTTP
+4. Test against local cloud server
+5. Delete `WebSocketClient.cs` and `GeminiService.cs`
 
-```
-mcp-server/
-├── core/
-│   ├── __init__.py
-│   ├── config.py                    # Existing (move here)
-│   └── protocols.py                 # Message types, dataclasses
-│
-├── tools/
-│   ├── __init__.py
-│   ├── queries/                     # Split query_tools.py
-│   │   ├── __init__.py
-│   │   ├── element_queries.py       # Element search functions
-│   │   ├── listing_queries.py       # List grids/levels/types
-│   │   └── analysis_queries.py      # Analysis functions
-│   └── commands/                    # Split command_tools.py
-│       ├── __init__.py
-│       ├── creation_commands.py     # Create element functions
-│       ├── modification_commands.py # Modify/move/copy functions
-│       └── deletion_commands.py     # Delete functions
-│
-├── services/
-│   ├── __init__.py
-│   ├── gemini_client.py             # Existing (move here)
-│   └── websocket_server.py          # Existing (move here)
-│
-└── main.py                          # Entry point
-```
-
-### Python Split Strategy
-
-| Original File | New Files | Est. Lines Each |
-|--------------|-----------|-----------------|
-| `tools/query_tools.py` (498) | `tools/queries/element_queries.py`, `listing_queries.py`, `analysis_queries.py` | ~150-180 |
-| `tools/command_tools.py` (487) | `tools/commands/creation_commands.py`, `modification_commands.py`, `deletion_commands.py` | ~150-180 |
-| `gemini_client.py` (274) | `services/gemini_client.py` | ~274 (OK as-is) |
-| `websocket_server.py` (248) | `services/websocket_server.py` | ~248 (OK as-is) |
-
-### Python Phase (Add to Phase 6)
-1. Create new folder structure under `mcp-server/`
-2. Split `query_tools.py` into 3 query modules
-3. Split `command_tools.py` into 3 command modules
-4. Move `gemini_client.py` and `websocket_server.py` to `services/`
-5. Create `main.py` entry point
-6. Update imports throughout
+### Phase 3: Deploy & Test
+1. Deploy to Railway
+2. Configure environment variables
+3. Update C# settings to production URL
+4. End-to-end testing
+5. Delete old `mcp-server/` folder
 
 ---
 
-## Final File Count Summary
+## 8. Security Measures
 
-| Area | Before | After |
-|------|--------|-------|
-| C# Core | 1 file | 8 files |
-| C# Queries | 1 file | 17 files |
-| C# Commands | 2 files | 12 files |
-| C# Services | 1 file | 4 files |
-| C# UI | 2 files | 6 files |
-| **C# Total** | **7 files** | **47 files** |
-| Python tools | 2 files | 6 files |
-| Python services | 2 files | 2 files |
-| Python core | 1 file | 2 files |
-| **Python Total** | **5 files** | **10 files** |
-| **Grand Total** | **12 files** | **57 files** |
+1. **API Key in Cloud Only** - Claude/Gemini keys never leave server
+2. **Client Authentication** - X-API-Key header required on all requests
+3. **No Hardcoded Secrets** - All keys from environment variables
+4. **HTTPS Only** - TLS encryption in transit
+5. **Session TTL** - Auto-expire inactive sessions
+6. **Rate Limiting** - Optional (can add later)
 
-All files target 100-400 lines (under 500-line limit).
+---
+
+## 9. Critical Files Summary
+
+| Priority | File | Why Critical |
+|----------|------|--------------|
+| 1 | `structor-cloud/app/services/claude_client.py` | Core AI integration |
+| 2 | `structor-cloud/app/api/v1/endpoints/chat.py` | Main chat flow |
+| 3 | `structor-cloud/app/services/session_manager.py` | State management |
+| 4 | `src/Services/CloudApiClient.cs` | New C# HTTP client |
+| 5 | `src/UI/ChatWindow.xaml.cs` | UI integration |
+
+---
+
+## 10. What Stays Unchanged
+
+- All 40 tool definitions (queries + commands)
+- `FunctionRouter.cs` and `FunctionRegistry.cs`
+- `QueryFacade.cs` and all query providers
+- `CommandFacade.cs` and all command handlers
+- `RevitCommandHandler.cs` (Idling queue)
+- `ElementCache.cs` and helpers
+- UI components (MessageDisplay, ImageHandler, etc.)
+- Hebrew RTL support

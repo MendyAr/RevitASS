@@ -1,0 +1,121 @@
+using System.Collections.Generic;
+
+namespace Structor.Services.FunctionRouting
+{
+    /// <summary>
+    /// Registry of all available functions and their types (query vs command)
+    /// </summary>
+    public static class FunctionRegistry
+    {
+        /// <summary>
+        /// Query functions - read-only operations that can be executed directly
+        /// </summary>
+        private static readonly HashSet<string> QueryFunctions = new HashSet<string>
+        {
+            // Element finding
+            "findElementsBetweenGrids",
+            "findElementsByCategory",
+            "findElementsByLevel",
+            "getElementDetails",
+            "findElementsByDimensions",
+
+            // Listing
+            "listAllGrids",
+            "listAllLevels",
+            "listAllWallTypes",
+            "listAllDoorTypes",
+            "listAllWindowTypes",
+
+            // Project info
+            "getProjectStatistics",
+
+            // Wall queries
+            "getWallsByType",
+            "getWallOpenings",
+            "analyzeWallOpenings",
+            "getOpeningsByType",
+
+            // Floor queries
+            "getFloorsByLevel",
+            "analyzeFloorConnections",
+            "analyzeSlopedFloors",
+            "analyzeFloorOpenings",
+            "getFloorOpenings",
+
+            // Spatial analysis
+            "calculateElementVolume",
+            "findOverlappingElements",
+            "measureDistanceBetweenElements",
+            "findMultiLevelElements",
+            "findDisconnectedElements"
+        };
+
+        /// <summary>
+        /// Command functions - write operations that require Idling event execution
+        /// </summary>
+        private static readonly HashSet<string> CommandFunctions = new HashSet<string>
+        {
+            // Creation
+            "createWall",
+            "createDoor",
+            "createWindow",
+            "createFloor",
+            "createRoom",
+            "createColumn",
+            "createBeam",
+            "createCeiling",
+            "createGrid",
+            "createLevel",
+
+            // Modification
+            "modifyElementParameter",
+            "moveElement",
+            "rotateElement",
+            "copyElement",
+            "copyElementToLevel",
+
+            // Deletion
+            "deleteElement",
+            "deleteElementsByFilter",
+            "deleteElementsBetweenGrids",
+
+            // View visibility
+            "hideCategories",
+            "showCategories",
+            "isolateCategories",
+            "resetView"
+        };
+
+        /// <summary>
+        /// Checks if the function is a query (read-only) function
+        /// </summary>
+        public static bool IsQueryFunction(string functionName)
+        {
+            return QueryFunctions.Contains(functionName);
+        }
+
+        /// <summary>
+        /// Checks if the function is a command (write) function
+        /// </summary>
+        public static bool IsCommandFunction(string functionName)
+        {
+            return CommandFunctions.Contains(functionName);
+        }
+
+        /// <summary>
+        /// Gets all registered query function names
+        /// </summary>
+        public static IEnumerable<string> GetQueryFunctions()
+        {
+            return QueryFunctions;
+        }
+
+        /// <summary>
+        /// Gets all registered command function names
+        /// </summary>
+        public static IEnumerable<string> GetCommandFunctions()
+        {
+            return CommandFunctions;
+        }
+    }
+}

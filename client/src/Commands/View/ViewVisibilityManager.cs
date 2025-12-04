@@ -1,0 +1,669 @@
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using Structor.Core.Abstractions;
+using Structor.Core.Helpers;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace Structor.Commands.View
+{
+    /// <summary>
+    /// Manages view visibility operations for hiding, showing, and isolating elements by category.
+    /// Supports both category-level visibility control and element-level filtering by level.
+    /// </summary>
+    public class ViewVisibilityManager
+    {
+        private readonly UIDocument _uidoc;
+        private readonly Document _doc;
+        private readonly IElementCache _cache;
+
+        public ViewVisibilityManager(UIDocument uidoc, IElementCache cache)
+        {
+            _uidoc = uidoc ?? throw new ArgumentNullException(nameof(uidoc));
+            _cache = cache ?? throw new ArgumentNullException(nameof(cache));
+            _doc = uidoc.Document;
+        }
+
+        /// <summary>
+        /// Hide elements by category, optionally filtered by level.
+        /// When no level filter: Uses View.SetCategoryHidden() for permanent category hiding.
+        /// When with level filter: Uses View.HideElements() on specific elements from that level.
+        /// </summary>
+        /// <param name="categoryNames">Array of category names to hide (supports English and Hebrew)</param>
+        /// <param name="levelName">Optional level name to filter elements</param>
+        /// <returns>Result message with details of what was hidden</returns>
+        public string HideCategories(string[] categoryNames, string levelName = null)
+        {
+            try
+            {
+                // Validate input
+                if (categoryNames == null || categoryNames.Length == 0)
+                    return "Error: No categories specified to hide.";
+
+                // Validate active view is graphical
+                Autodesk.Revit.DB.View activeView = _uidoc.ActiveView;
+                string viewValidation = ValidateGraphicalView(activeView);
+                if (viewValidation != null)
+                    return viewValidation;
+
+                // Resolve categories
+                var resolvedCategories = ResolveCategoriesWithValidation(categoryNames);
+                if (resolvedCategories.HasErrors)
+                    return resolvedCategories.ErrorMessage;
+
+                // Validate level if specified
+                Level level = null;
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    level = _cache.FindLevel(levelName);
+                    if (level == null)
+                        return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";
+                }
+
+                var results = new StringBuilder();
+                int totalHiddenCount = 0;
+
+                using (Transaction trans = new Transaction(_doc, "Hide Categories"))
+                {
+                    trans.Start();
+
+                    try
+                    {
+                        if (level == null)
+                        {
+                            // No level filter - use SetCategoryHidden for entire category
+                            foreach (var kvp in resolvedCategories.Categories)
+                            {
+                                string categoryName = kvp.Key;
+                                BuiltInCategory builtInCat = kvp.Value;
+
+                                Category category = GetCategoryFromBuiltIn(builtInCat);
+                                if (category == null)
+                                {
+                                    results.AppendLine($"  - {categoryName}: Category not available in document");
+                                    continue;
+                                }
+
+                                // Check if category can be hidden in this view
+                                if (!activeView.CanCategoryBeHidden(category.Id))
+                                {
+                                    results.AppendLine($"  - {categoryName}: Cannot be hidden in this view type");
+                                    continue;
+                                }
+
+                                // Check if already hidden
+                                if (activeView.GetCategoryHidden(category.Id))
+                                {
+                                    results.AppendLine($"  - {categoryName}: Already hidden");
+                                    continue;
+                                }
+
+                                activeView.SetCategoryHidden(category.Id, true);
+                                results.AppendLine($"  - {categoryName}: Category hidden");
+                                totalHiddenCount++;
+                            }
+                        }
+                        else
+                        {
+                            // Level filter specified - collect and hide individual elements
+                            foreach (var kvp in resolvedCategories.Categories)
+                            {
+                                string categoryName = kvp.Key;
+                                BuiltInCategory builtInCat = kvp.Value;
+
+                                var elementsToHide = CollectElementsForCategory(builtInCat, level, activeView);
+
+                                if (elementsToHide.Count == 0)
+                                {
+                                    results.AppendLine($"  - {categoryName}: No visible elements found on level '{levelName}'");
+                                    continue;
+                                }
+
+                                // Filter to only elements that can be hidden
+                                var hideableElements = elementsToHide
+                                    .Where(e => e.CanBeHidden(activeView) && !e.IsHidden(activeView))
+                                    .Select(e => e.Id)
+                                    .ToList();
+
+                                if (hideableElements.Count == 0)
+                                {
+                                    results.AppendLine($"  - {categoryName}: All {elementsToHide.Count} elements already hidden or cannot be hidden");
+                                    continue;
+                                }
+
+                                activeView.HideElements(hideableElements);
+                                results.AppendLine($"  - {categoryName}: {hideableElements.Count} element(s) hidden on level '{levelName}'");
+                                totalHiddenCount += hideableElements.Count;
+                            }
+                        }
+
+                        trans.Commit();
+
+                        string summary = level == null
+                            ? $"Hide operation completed. {totalHiddenCount} categor(ies) hidden in view '{activeView.Name}'."
+                            : $"Hide operation completed. {totalHiddenCount} element(s) hidden on level '{levelName}' in view '{activeView.Name}'.";
+
+                        return $"{summary}\n\nDetails:\n{results}";
+                    }
+                    catch (Exception ex)
+                    {
+                        trans.RollBack();
+                        return $"Error during hide operation: {ex.Message}";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"Error hiding categories: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Show hidden elements by category, optionally filtered by level.
+        /// When no level filter: Uses View.SetCategoryHidden(false) to show entire category.
+        /// When with level filter: Uses View.UnhideElements() on specific elements from that level.
+        /// </summary>
+        /// <param name="categoryNames">Array of category names to show (supports English and Hebrew)</param>
+        /// <param name="levelName">Optional level name to filter elements</param>
+        /// <returns>Result message with details of what was shown</returns>
+        public string ShowCategories(string[] categoryNames, string levelName = null)
+        {
+            try
+            {
+                // Validate input
+                if (categoryNames == null || categoryNames.Length == 0)
+                    return "Error: No categories specified to show.";
+
+                // Validate active view is graphical
+                Autodesk.Revit.DB.View activeView = _uidoc.ActiveView;
+                string viewValidation = ValidateGraphicalView(activeView);
+                if (viewValidation != null)
+                    return viewValidation;
+
+                // Resolve categories
+                var resolvedCategories = ResolveCategoriesWithValidation(categoryNames);
+                if (resolvedCategories.HasErrors)
+                    return resolvedCategories.ErrorMessage;
+
+                // Validate level if specified
+                Level level = null;
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    level = _cache.FindLevel(levelName);
+                    if (level == null)
+                        return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";
+                }
+
+                var results = new StringBuilder();
+                int totalShownCount = 0;
+
+                using (Transaction trans = new Transaction(_doc, "Show Categories"))
+                {
+                    trans.Start();
+
+                    try
+                    {
+                        if (level == null)
+                        {
+                            // No level filter - use SetCategoryHidden(false) for entire category
+                            foreach (var kvp in resolvedCategories.Categories)
+                            {
+                                string categoryName = kvp.Key;
+                                BuiltInCategory builtInCat = kvp.Value;
+
+                                Category category = GetCategoryFromBuiltIn(builtInCat);
+                                if (category == null)
+                                {
+                                    results.AppendLine($"  - {categoryName}: Category not available in document");
+                                    continue;
+                                }
+
+                                // Check if already visible
+                                if (!activeView.GetCategoryHidden(category.Id))
+                                {
+                                    results.AppendLine($"  - {categoryName}: Already visible");
+                                    continue;
+                                }
+
+                                activeView.SetCategoryHidden(category.Id, false);
+                                results.AppendLine($"  - {categoryName}: Category shown");
+                                totalShownCount++;
+                            }
+                        }
+                        else
+                        {
+                            // Level filter specified - collect and unhide individual elements
+                            foreach (var kvp in resolvedCategories.Categories)
+                            {
+                                string categoryName = kvp.Key;
+                                BuiltInCategory builtInCat = kvp.Value;
+
+                                // For unhiding, we need to get ALL elements including hidden ones
+                                var allElements = CollectAllElementsForCategory(builtInCat, level);
+
+                                if (allElements.Count == 0)
+                                {
+                                    results.AppendLine($"  - {categoryName}: No elements found on level '{levelName}'");
+                                    continue;
+                                }
+
+                                // Filter to only hidden elements that can be unhidden
+                                var hiddenElements = allElements
+                                    .Where(e => e.IsHidden(activeView) && e.CanBeHidden(activeView))
+                                    .Select(e => e.Id)
+                                    .ToList();
+
+                                if (hiddenElements.Count == 0)
+                                {
+                                    results.AppendLine($"  - {categoryName}: No hidden elements found on level '{levelName}'");
+                                    continue;
+                                }
+
+                                activeView.UnhideElements(hiddenElements);
+                                results.AppendLine($"  - {categoryName}: {hiddenElements.Count} element(s) shown on level '{levelName}'");
+                                totalShownCount += hiddenElements.Count;
+                            }
+                        }
+
+                        trans.Commit();
+
+                        string summary = level == null
+                            ? $"Show operation completed. {totalShownCount} categor(ies) shown in view '{activeView.Name}'."
+                            : $"Show operation completed. {totalShownCount} element(s) shown on level '{levelName}' in view '{activeView.Name}'.";
+
+                        return $"{summary}\n\nDetails:\n{results}";
+                    }
+                    catch (Exception ex)
+                    {
+                        trans.RollBack();
+                        return $"Error during show operation: {ex.Message}";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"Error showing categories: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Isolate (show only) specified categories, hiding everything else temporarily.
+        /// When no level filter: Uses View.IsolateCategoriesTemporary() for category isolation.
+        /// When with level filter: Uses View.IsolateElementsTemporary() on specific elements.
+        /// </summary>
+        /// <param name="categoryNames">Array of category names to isolate (supports English and Hebrew)</param>
+        /// <param name="levelName">Optional level name to filter elements</param>
+        /// <returns>Result message with details of what was isolated</returns>
+        public string IsolateCategories(string[] categoryNames, string levelName = null)
+        {
+            try
+            {
+                // Validate input
+                if (categoryNames == null || categoryNames.Length == 0)
+                    return "Error: No categories specified to isolate.";
+
+                // Validate active view is graphical
+                Autodesk.Revit.DB.View activeView = _uidoc.ActiveView;
+                string viewValidation = ValidateGraphicalView(activeView);
+                if (viewValidation != null)
+                    return viewValidation;
+
+                // Check if view supports temporary view modes
+                if (activeView.TemporaryViewModes == null)
+                    return $"Error: View '{activeView.Name}' does not support temporary view modes.";
+
+                // Resolve categories
+                var resolvedCategories = ResolveCategoriesWithValidation(categoryNames);
+                if (resolvedCategories.HasErrors)
+                    return resolvedCategories.ErrorMessage;
+
+                // Validate level if specified
+                Level level = null;
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    level = _cache.FindLevel(levelName);
+                    if (level == null)
+                        return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";
+                }
+
+                var results = new StringBuilder();
+                int totalIsolatedCount = 0;
+
+                using (Transaction trans = new Transaction(_doc, "Isolate Categories"))
+                {
+                    trans.Start();
+
+                    try
+                    {
+                        if (level == null)
+                        {
+                            // No level filter - use IsolateCategoriesTemporary for entire categories
+                            var categoryIds = new List<ElementId>();
+
+                            foreach (var kvp in resolvedCategories.Categories)
+                            {
+                                string categoryName = kvp.Key;
+                                BuiltInCategory builtInCat = kvp.Value;
+
+                                Category category = GetCategoryFromBuiltIn(builtInCat);
+                                if (category == null)
+                                {
+                                    results.AppendLine($"  - {categoryName}: Category not available in document");
+                                    continue;
+                                }
+
+                                categoryIds.Add(category.Id);
+                                results.AppendLine($"  - {categoryName}: Isolated");
+                                totalIsolatedCount++;
+                            }
+
+                            if (categoryIds.Count > 0)
+                            {
+                                activeView.IsolateCategoriesTemporary(categoryIds);
+                            }
+                            else
+                            {
+                                trans.RollBack();
+                                return "Error: No valid categories found to isolate.";
+                            }
+                        }
+                        else
+                        {
+                            // Level filter specified - collect and isolate individual elements
+                            var allElementIds = new List<ElementId>();
+
+                            foreach (var kvp in resolvedCategories.Categories)
+                            {
+                                string categoryName = kvp.Key;
+                                BuiltInCategory builtInCat = kvp.Value;
+
+                                var elementsToIsolate = CollectElementsForCategory(builtInCat, level, activeView);
+
+                                if (elementsToIsolate.Count == 0)
+                                {
+                                    results.AppendLine($"  - {categoryName}: No visible elements found on level '{levelName}'");
+                                    continue;
+                                }
+
+                                // Filter to elements that can be isolated (must be visible/hideable)
+                                var isolatableElements = elementsToIsolate
+                                    .Where(e => e.CanBeHidden(activeView))
+                                    .Select(e => e.Id)
+                                    .ToList();
+
+                                allElementIds.AddRange(isolatableElements);
+                                results.AppendLine($"  - {categoryName}: {isolatableElements.Count} element(s) on level '{levelName}'");
+                                totalIsolatedCount += isolatableElements.Count;
+                            }
+
+                            if (allElementIds.Count > 0)
+                            {
+                                activeView.IsolateElementsTemporary(allElementIds);
+                            }
+                            else
+                            {
+                                trans.RollBack();
+                                return $"Error: No isolatable elements found on level '{levelName}'.";
+                            }
+                        }
+
+                        trans.Commit();
+
+                        string summary = level == null
+                            ? $"Isolate operation completed. {totalIsolatedCount} categor(ies) isolated in view '{activeView.Name}'."
+                            : $"Isolate operation completed. {totalIsolatedCount} element(s) isolated on level '{levelName}' in view '{activeView.Name}'.";
+
+                        return $"{summary}\n\nDetails:\n{results}\n\nNote: Use ResetView() to restore normal visibility.";
+                    }
+                    catch (Exception ex)
+                    {
+                        trans.RollBack();
+                        return $"Error during isolate operation: {ex.Message}";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"Error isolating categories: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Reset view to show all elements by disabling temporary hide/isolate mode.
+        /// Uses View.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate).
+        /// </summary>
+        /// <returns>Result message confirming the reset</returns>
+        public string ResetView()
+        {
+            try
+            {
+                // Validate active view is graphical
+                Autodesk.Revit.DB.View activeView = _uidoc.ActiveView;
+                string viewValidation = ValidateGraphicalView(activeView);
+                if (viewValidation != null)
+                    return viewValidation;
+
+                // Check if view supports temporary view modes
+                if (activeView.TemporaryViewModes == null)
+                    return $"Error: View '{activeView.Name}' does not support temporary view modes.";
+
+                using (Transaction trans = new Transaction(_doc, "Reset View Visibility"))
+                {
+                    trans.Start();
+
+                    try
+                    {
+                        // Check if view is currently in temporary hide/isolate mode
+                        bool wasInTempMode = activeView.IsInTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+
+                        // Disable temporary hide/isolate mode
+                        activeView.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+
+                        trans.Commit();
+
+                        if (wasInTempMode)
+                        {
+                            return $"View '{activeView.Name}' reset successfully. Temporary hide/isolate mode disabled, all elements are now visible.";
+                        }
+                        else
+                        {
+                            return $"View '{activeView.Name}' was not in temporary hide/isolate mode. No changes made.\n\n" +
+                                   "Note: If elements are hidden using permanent category hiding or element hiding, " +
+                                   "use ShowCategories() to restore visibility.";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        trans.RollBack();
+                        return $"Error during reset operation: {ex.Message}";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"Error resetting view: {ex.Message}";
+            }
+        }
+
+        #region Private Helper Methods
+
+        /// <summary>
+        /// Validates that the active view is a graphical view that supports visibility operations.
+        /// </summary>
+        private string ValidateGraphicalView(Autodesk.Revit.DB.View view)
+        {
+            if (view == null)
+                return "Error: No active view found.";
+
+            // Check for non-graphical view types
+            ViewType viewType = view.ViewType;
+
+            switch (viewType)
+            {
+                case ViewType.Schedule:
+                    return $"Error: Cannot modify visibility in schedule view '{view.Name}'. Please activate a graphical view (floor plan, section, 3D, etc.).";
+
+                case ViewType.Legend:
+                    return $"Error: Cannot modify visibility in legend view '{view.Name}'. Please activate a graphical view.";
+
+                case ViewType.DrawingSheet:
+                    return $"Error: Cannot modify visibility on sheet '{view.Name}'. Please activate a graphical view.";
+
+                case ViewType.Report:
+                    return $"Error: Cannot modify visibility in report view '{view.Name}'. Please activate a graphical view.";
+
+                case ViewType.ProjectBrowser:
+                case ViewType.SystemBrowser:
+                    return $"Error: Cannot modify visibility in browser view. Please activate a graphical view.";
+
+                case ViewType.Internal:
+                    return $"Error: Cannot modify visibility in internal view. Please activate a graphical view.";
+
+                case ViewType.Undefined:
+                    return $"Error: View type is undefined. Please activate a valid graphical view.";
+            }
+
+            // Valid graphical view types: FloorPlan, CeilingPlan, Elevation, Section,
+            // ThreeD, Detail, DraftingView, EngineeringPlan, AreaPlan, Walkthrough, Rendering
+            return null;
+        }
+
+        /// <summary>
+        /// Resolves category names to BuiltInCategory values with comprehensive validation.
+        /// </summary>
+        private CategoryResolutionResult ResolveCategoriesWithValidation(string[] categoryNames)
+        {
+            var result = new CategoryResolutionResult();
+            var invalidCategories = new List<string>();
+
+            foreach (string name in categoryNames)
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+
+                BuiltInCategory? builtInCat = CategoryMapper.GetBuiltInCategory(name.Trim());
+                if (builtInCat.HasValue)
+                {
+                    result.Categories[name.Trim()] = builtInCat.Value;
+                }
+                else
+                {
+                    invalidCategories.Add(name.Trim());
+                }
+            }
+
+            if (invalidCategories.Count > 0 && result.Categories.Count == 0)
+            {
+                result.HasErrors = true;
+                result.ErrorMessage = $"Error: Unknown categor(ies): {string.Join(", ", invalidCategories)}.\n\n{CategoryMapper.GetSupportedCategoriesMessage()}";
+            }
+            else if (invalidCategories.Count > 0)
+            {
+                // Partial success - some categories valid, some invalid
+                // We'll process the valid ones but warn about invalid
+                result.WarningMessage = $"Warning: Ignoring unknown categor(ies): {string.Join(", ", invalidCategories)}";
+            }
+
+            if (result.Categories.Count == 0 && !result.HasErrors)
+            {
+                result.HasErrors = true;
+                result.ErrorMessage = "Error: No valid categories specified.";
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Gets the Revit Category object from a BuiltInCategory enum value.
+        /// </summary>
+        private Category GetCategoryFromBuiltIn(BuiltInCategory builtInCategory)
+        {
+            try
+            {
+                return Category.GetCategory(_doc, builtInCategory);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Collects visible elements for a category, optionally filtered by level.
+        /// Uses view-specific collector to get only visible elements.
+        /// </summary>
+        private List<Element> CollectElementsForCategory(BuiltInCategory category, Level level, Autodesk.Revit.DB.View view)
+        {
+            // Use view-specific collector for better performance and to get only visible elements
+            FilteredElementCollector collector = new FilteredElementCollector(_doc, view.Id)
+                .OfCategory(category)
+                .WhereElementIsNotElementType();
+
+            if (level != null)
+            {
+                collector = collector.WherePasses(new ElementLevelFilter(level.Id));
+            }
+
+            return collector.ToList();
+        }
+
+        /// <summary>
+        /// Collects ALL elements for a category (including hidden) filtered by level.
+        /// Used for unhiding operations where we need to find hidden elements.
+        /// </summary>
+        private List<Element> CollectAllElementsForCategory(BuiltInCategory category, Level level)
+        {
+            // Document-wide collector gets all elements including hidden ones
+            FilteredElementCollector collector = new FilteredElementCollector(_doc)
+                .OfCategory(category)
+                .WhereElementIsNotElementType();
+
+            if (level != null)
+            {
+                collector = collector.WherePasses(new ElementLevelFilter(level.Id));
+            }
+
+            return collector.ToList();
+        }
+
+        /// <summary>
+        /// Gets a comma-separated list of available level names for error messages.
+        /// </summary>
+        private string GetAvailableLevelNames()
+        {
+            try
+            {
+                var levels = _cache.Levels;
+                if (levels == null || levels.Count == 0)
+                {
+                    return "No levels found in project";
+                }
+
+                return string.Join(", ", levels.OrderBy(l => l.Elevation).Select(l => l.Name));
+            }
+            catch
+            {
+                return "Unable to retrieve level names";
+            }
+        }
+
+        #endregion
+
+        #region Helper Classes
+
+        /// <summary>
+        /// Result container for category resolution operations.
+        /// </summary>
+        private class CategoryResolutionResult
+        {
+            public Dictionary<string, BuiltInCategory> Categories { get; } = new Dictionary<string, BuiltInCategory>();
+            public bool HasErrors { get; set; }
+            public string ErrorMessage { get; set; }
+            public string WarningMessage { get; set; }
+        }
+
+        #endregion
+    }
+}

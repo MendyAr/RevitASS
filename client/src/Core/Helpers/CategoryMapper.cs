@@ -115,6 +115,29 @@ namespace Structor.Core.Helpers
                 case "קומה":
                     return BuiltInCategory.OST_Levels;
 
+                // Wall Openings (rectangular openings in straight walls)
+                case "openings":
+                case "opening":
+                case "wall openings":
+                case "wall opening":
+                case "פתחים":
+                case "פתח":
+                    return BuiltInCategory.OST_SWallRectOpening;
+
+                // Arc Wall Openings (rectangular openings in curved walls)
+                case "arc openings":
+                case "arc wall openings":
+                case "curved wall openings":
+                    return BuiltInCategory.OST_ArcWallRectOpening;
+
+                // Shaft Openings
+                case "shaft openings":
+                case "shaft":
+                case "shafts":
+                case "פירים":
+                case "פיר":
+                    return BuiltInCategory.OST_ShaftOpening;
+
                 default:
                     return null;
             }
@@ -127,7 +150,7 @@ namespace Structor.Core.Helpers
         {
             return "Supported categories: Walls, Doors, Windows, Floors, Rooms, " +
                    "Structural Columns, Structural Framing (Beams), Ceilings, Furniture, " +
-                   "Roofs, Stairs, Railings, Grids, Levels";
+                   "Roofs, Stairs, Railings, Grids, Levels, Openings, Shaft Openings";
         }
 
         /// <summary>

@@ -30,9 +30,11 @@ namespace Structor.Commands
         // Modifiers
         private readonly ElementModifier _elementModifier;
         private readonly ElementCopier _elementCopier;
+        private readonly WallProfileModifier _wallProfileModifier;
 
         // Deleters
         private readonly ElementDeleter _elementDeleter;
+        private readonly OpeningDeleter _openingDeleter;
 
         // View managers
         private readonly ViewVisibilityManager _viewVisibilityManager;
@@ -54,9 +56,11 @@ namespace Structor.Commands
             // Initialize modifiers
             _elementModifier = new ElementModifier(_doc);
             _elementCopier = new ElementCopier(_doc, _cache);
+            _wallProfileModifier = new WallProfileModifier(_doc);
 
             // Initialize deleters
             _elementDeleter = new ElementDeleter(_doc, _cache);
+            _openingDeleter = new OpeningDeleter(_doc);
 
             // Initialize view managers
             _viewVisibilityManager = new ViewVisibilityManager(_uidoc, _cache);
@@ -123,6 +127,9 @@ namespace Structor.Commands
         public string CopyElementToLevel(string elementIdStr, string targetLevelName)
             => _elementCopier.CopyElementToLevel(elementIdStr, targetLevelName);
 
+        public string ResetWallProfile(string wallId)
+            => _wallProfileModifier.ResetWallProfile(wallId);
+
         #endregion
 
         #region Deletion Methods
@@ -135,6 +142,9 @@ namespace Structor.Commands
 
         public string DeleteElementsBetweenGrids(string gridName1, string gridName2, string categoryName, string levelName = null, bool dryRun = true)
             => _elementDeleter.DeleteElementsBetweenGrids(gridName1, gridName2, categoryName, levelName, dryRun);
+
+        public string DeleteWallOpenings(string wallId, string[] openingIds = null)
+            => _openingDeleter.DeleteWallOpenings(wallId, openingIds);
 
         #endregion
 
@@ -151,6 +161,16 @@ namespace Structor.Commands
 
         public string ResetView()
             => _viewVisibilityManager.ResetView();
+
+        // Element-level visibility methods (by specific element IDs)
+        public string IsolateElements(string[] elementIds)
+            => _viewVisibilityManager.IsolateElements(elementIds);
+
+        public string HideElementsByIds(string[] elementIds)
+            => _viewVisibilityManager.HideElementsByIds(elementIds);
+
+        public string ShowElementsByIds(string[] elementIds)
+            => _viewVisibilityManager.ShowElementsByIds(elementIds);
 
         #endregion
     }

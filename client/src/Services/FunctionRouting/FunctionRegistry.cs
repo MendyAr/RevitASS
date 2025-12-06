@@ -73,17 +73,24 @@ namespace Structor.Services.FunctionRouting
             "rotateElement",
             "copyElement",
             "copyElementToLevel",
+            "resetWallProfile",
 
             // Deletion
             "deleteElement",
             "deleteElementsByFilter",
             "deleteElementsBetweenGrids",
+            "deleteWallOpenings",
 
-            // View visibility
+            // View visibility (category-level)
             "hideCategories",
             "showCategories",
             "isolateCategories",
-            "resetView"
+            "resetView",
+
+            // View visibility (element-level)
+            "isolateElements",
+            "hideElements",
+            "showElements"
         };
 
         /// <summary>

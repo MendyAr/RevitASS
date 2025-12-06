@@ -243,6 +243,12 @@ namespace Structor.Commands
                         args["dryRun"]?.ToObject<bool>() ?? true
                     );
 
+                case "deleteWallOpenings":
+                    return _facade.DeleteWallOpenings(
+                        args["wallId"]?.ToString(),
+                        args["openingIds"]?.ToObject<string[]>()
+                    );
+
                 case "copyElement":
                     return _facade.CopyElement(
                         args["elementId"]?.ToString(),
@@ -308,6 +314,28 @@ namespace Structor.Commands
 
                 case "resetView":
                     return _facade.ResetView();
+
+                // Element-level visibility commands
+                case "isolateElements":
+                    return _facade.IsolateElements(
+                        args["elementIds"]?.ToObject<string[]>() ?? new string[0]
+                    );
+
+                case "hideElements":
+                    return _facade.HideElementsByIds(
+                        args["elementIds"]?.ToObject<string[]>() ?? new string[0]
+                    );
+
+                case "showElements":
+                    return _facade.ShowElementsByIds(
+                        args["elementIds"]?.ToObject<string[]>() ?? new string[0]
+                    );
+
+                // Wall profile commands
+                case "resetWallProfile":
+                    return _facade.ResetWallProfile(
+                        args["wallId"]?.ToString()
+                    );
 
                 default:
                     return $"Error: Unknown command '{request.FunctionName}'";

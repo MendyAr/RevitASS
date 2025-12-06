@@ -90,23 +90,25 @@ class GeminiClient:
         if response.candidates and response.candidates[0].content:
             model_content = response.candidates[0].content
 
-            # Check for function calls
-            for part in model_content.parts:
-                if part.function_call:
-                    fn_call = part.function_call
-                    return {
-                        "type": "function_call",
-                        "function_name": fn_call.name,
-                        "function_args": dict(fn_call.args) if fn_call.args else {}
-                    }
+            # CRITICAL: Check if parts is not None before iterating
+            if model_content.parts:
+                # Check for function calls
+                for part in model_content.parts:
+                    if part.function_call:
+                        fn_call = part.function_call
+                        return {
+                            "type": "function_call",
+                            "function_name": fn_call.name,
+                            "function_args": dict(fn_call.args) if fn_call.args else {}
+                        }
 
-            # Regular text response
-            text_parts = [part.text for part in model_content.parts if part.text]
-            if text_parts:
-                return {
-                    "type": "text",
-                    "content": "".join(text_parts)
-                }
+                # Regular text response
+                text_parts = [part.text for part in model_content.parts if part.text]
+                if text_parts:
+                    return {
+                        "type": "text",
+                        "content": "".join(text_parts)
+                    }
 
         return {
             "type": "error",

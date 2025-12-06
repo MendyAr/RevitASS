@@ -487,6 +487,367 @@ namespace Structor.Commands.View
             }
         }
 
+        #region Element-Level Visibility Methods
+
+        /// <summary>
+        /// Isolate specific elements by their ElementIds.
+        /// Hides everything except the specified elements.
+        /// </summary>
+        /// <param name="elementIdStrings">Array of Revit element IDs as strings (e.g., "123", "456")</param>
+        /// <returns>Result message with details of what was isolated</returns>
+        public string IsolateElements(string[] elementIdStrings)
+        {
+            try
+            {
+                // Validate input
+                if (elementIdStrings == null || elementIdStrings.Length == 0)
+                    return "Error: No element IDs specified to isolate.";
+
+                // Validate active view is graphical
+                Autodesk.Revit.DB.View activeView = _uidoc.ActiveView;
+                string viewValidation = ValidateGraphicalView(activeView);
+                if (viewValidation != null)
+                    return viewValidation;
+
+                // Check if view supports temporary view modes
+                if (activeView.TemporaryViewModes == null)
+                    return $"Error: View '{activeView.Name}' does not support temporary view modes.";
+
+                var elementIdObjects = new List<ElementId>();
+                var results = new StringBuilder();
+                int successCount = 0;
+                int failCount = 0;
+
+                // Parse and validate all ElementIds
+                foreach (string idStr in elementIdStrings)
+                {
+                    if (string.IsNullOrWhiteSpace(idStr))
+                        continue;
+
+                    string trimmedId = idStr.Trim();
+
+                    if (!long.TryParse(trimmedId, out long idValue))
+                    {
+                        results.AppendLine($"  - {trimmedId}: Invalid element ID (not a number)");
+                        failCount++;
+                        continue;
+                    }
+
+                    try
+                    {
+                        ElementId elemId = new ElementId(idValue);
+                        Element element = _doc.GetElement(elemId);
+
+                        if (element == null)
+                        {
+                            results.AppendLine($"  - {trimmedId}: Element not found in document");
+                            failCount++;
+                            continue;
+                        }
+
+                        // Check if element can be isolated (must be hideable)
+                        if (!element.CanBeHidden(activeView))
+                        {
+                            results.AppendLine($"  - {trimmedId} ({element.Name}): Cannot be hidden in this view");
+                            failCount++;
+                            continue;
+                        }
+
+                        elementIdObjects.Add(elemId);
+                        results.AppendLine($"  - {trimmedId} ({element.Name}): Added to isolation");
+                        successCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        results.AppendLine($"  - {trimmedId}: Error processing - {ex.Message}");
+                        failCount++;
+                    }
+                }
+
+                if (elementIdObjects.Count == 0)
+                {
+                    return $"Error: No valid elements found to isolate.\n\nDetails:\n{results}";
+                }
+
+                using (Transaction trans = new Transaction(_doc, "Isolate Elements by ID"))
+                {
+                    trans.Start();
+
+                    try
+                    {
+                        // Expand groups if any elements are groups (Revit API requirement)
+                        var isolationIds = ExpandGroupsIfNeeded(elementIdObjects);
+
+                        activeView.IsolateElementsTemporary(isolationIds);
+
+                        trans.Commit();
+
+                        return $"Isolation completed: {successCount} element(s) isolated in view '{activeView.Name}'.\n\n" +
+                               $"Details:\n{results}\n\n" +
+                               $"Note: Use ResetView() to restore normal visibility.";
+                    }
+                    catch (Exception ex)
+                    {
+                        trans.RollBack();
+                        return $"Error during isolation: {ex.Message}";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"Error isolating elements by ID: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Hide specific elements by their ElementIds.
+        /// All other elements remain visible.
+        /// </summary>
+        /// <param name="elementIdStrings">Array of Revit element IDs as strings</param>
+        /// <returns>Result message with details of what was hidden</returns>
+        public string HideElementsByIds(string[] elementIdStrings)
+        {
+            try
+            {
+                // Validate input
+                if (elementIdStrings == null || elementIdStrings.Length == 0)
+                    return "Error: No element IDs specified to hide.";
+
+                // Validate active view is graphical
+                Autodesk.Revit.DB.View activeView = _uidoc.ActiveView;
+                string viewValidation = ValidateGraphicalView(activeView);
+                if (viewValidation != null)
+                    return viewValidation;
+
+                var elementIdObjects = new List<ElementId>();
+                var results = new StringBuilder();
+                int successCount = 0;
+                int failCount = 0;
+
+                // Parse and validate all ElementIds
+                foreach (string idStr in elementIdStrings)
+                {
+                    if (string.IsNullOrWhiteSpace(idStr))
+                        continue;
+
+                    string trimmedId = idStr.Trim();
+
+                    if (!long.TryParse(trimmedId, out long idValue))
+                    {
+                        results.AppendLine($"  - {trimmedId}: Invalid element ID (not a number)");
+                        failCount++;
+                        continue;
+                    }
+
+                    try
+                    {
+                        ElementId elemId = new ElementId(idValue);
+                        Element element = _doc.GetElement(elemId);
+
+                        if (element == null)
+                        {
+                            results.AppendLine($"  - {trimmedId}: Element not found in document");
+                            failCount++;
+                            continue;
+                        }
+
+                        // Check if element can be hidden
+                        if (!element.CanBeHidden(activeView))
+                        {
+                            results.AppendLine($"  - {trimmedId} ({element.Name}): Cannot be hidden in this view");
+                            failCount++;
+                            continue;
+                        }
+
+                        // Check if already hidden
+                        if (element.IsHidden(activeView))
+                        {
+                            results.AppendLine($"  - {trimmedId} ({element.Name}): Already hidden");
+                            continue;
+                        }
+
+                        elementIdObjects.Add(elemId);
+                        results.AppendLine($"  - {trimmedId} ({element.Name}): Hidden");
+                        successCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        results.AppendLine($"  - {trimmedId}: Error processing - {ex.Message}");
+                        failCount++;
+                    }
+                }
+
+                if (elementIdObjects.Count == 0)
+                {
+                    return $"No elements to hide (all may already be hidden or invalid).\n\nDetails:\n{results}";
+                }
+
+                using (Transaction trans = new Transaction(_doc, "Hide Elements by ID"))
+                {
+                    trans.Start();
+
+                    try
+                    {
+                        activeView.HideElements(elementIdObjects);
+
+                        trans.Commit();
+
+                        return $"Hide operation completed: {successCount} element(s) hidden in view '{activeView.Name}'.\n\n" +
+                               $"Details:\n{results}";
+                    }
+                    catch (Exception ex)
+                    {
+                        trans.RollBack();
+                        return $"Error during hide operation: {ex.Message}";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"Error hiding elements by ID: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Show (unhide) specific elements by their ElementIds.
+        /// </summary>
+        /// <param name="elementIdStrings">Array of Revit element IDs as strings</param>
+        /// <returns>Result message with details of what was shown</returns>
+        public string ShowElementsByIds(string[] elementIdStrings)
+        {
+            try
+            {
+                // Validate input
+                if (elementIdStrings == null || elementIdStrings.Length == 0)
+                    return "Error: No element IDs specified to show.";
+
+                // Validate active view is graphical
+                Autodesk.Revit.DB.View activeView = _uidoc.ActiveView;
+                string viewValidation = ValidateGraphicalView(activeView);
+                if (viewValidation != null)
+                    return viewValidation;
+
+                var elementIdObjects = new List<ElementId>();
+                var results = new StringBuilder();
+                int successCount = 0;
+                int failCount = 0;
+
+                // Parse and validate all ElementIds
+                foreach (string idStr in elementIdStrings)
+                {
+                    if (string.IsNullOrWhiteSpace(idStr))
+                        continue;
+
+                    string trimmedId = idStr.Trim();
+
+                    if (!long.TryParse(trimmedId, out long idValue))
+                    {
+                        results.AppendLine($"  - {trimmedId}: Invalid element ID (not a number)");
+                        failCount++;
+                        continue;
+                    }
+
+                    try
+                    {
+                        ElementId elemId = new ElementId(idValue);
+                        Element element = _doc.GetElement(elemId);
+
+                        if (element == null)
+                        {
+                            results.AppendLine($"  - {trimmedId}: Element not found in document");
+                            failCount++;
+                            continue;
+                        }
+
+                        // Check if element is hidden
+                        if (!element.IsHidden(activeView))
+                        {
+                            results.AppendLine($"  - {trimmedId} ({element.Name}): Already visible");
+                            continue;
+                        }
+
+                        // Check if element can be unhidden
+                        if (!element.CanBeHidden(activeView))
+                        {
+                            results.AppendLine($"  - {trimmedId} ({element.Name}): Cannot be modified in this view");
+                            failCount++;
+                            continue;
+                        }
+
+                        elementIdObjects.Add(elemId);
+                        results.AppendLine($"  - {trimmedId} ({element.Name}): Shown");
+                        successCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        results.AppendLine($"  - {trimmedId}: Error processing - {ex.Message}");
+                        failCount++;
+                    }
+                }
+
+                if (elementIdObjects.Count == 0)
+                {
+                    return $"No elements to show (all may already be visible or invalid).\n\nDetails:\n{results}";
+                }
+
+                using (Transaction trans = new Transaction(_doc, "Show Elements by ID"))
+                {
+                    trans.Start();
+
+                    try
+                    {
+                        activeView.UnhideElements(elementIdObjects);
+
+                        trans.Commit();
+
+                        return $"Show operation completed: {successCount} element(s) shown in view '{activeView.Name}'.\n\n" +
+                               $"Details:\n{results}";
+                    }
+                    catch (Exception ex)
+                    {
+                        trans.RollBack();
+                        return $"Error during show operation: {ex.Message}";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return $"Error showing elements by ID: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Expand element list to include all group members if any elements are groups.
+        /// Revit API requirement: IsolateElementsTemporary() must include all group members.
+        /// </summary>
+        private List<ElementId> ExpandGroupsIfNeeded(List<ElementId> elementIds)
+        {
+            var expandedIds = new List<ElementId>(elementIds);
+
+            foreach (var elemId in elementIds.ToList())
+            {
+                Element element = _doc.GetElement(elemId);
+
+                // Check if element is a group
+                if (element is Group group)
+                {
+                    // Get all members of the group
+                    var memberIds = group.GetMemberIds();
+                    foreach (var memberId in memberIds)
+                    {
+                        if (!expandedIds.Contains(memberId))
+                        {
+                            expandedIds.Add(memberId);
+                        }
+                    }
+                }
+            }
+
+            return expandedIds;
+        }
+
+        #endregion
+
         #region Private Helper Methods
 
         /// <summary>

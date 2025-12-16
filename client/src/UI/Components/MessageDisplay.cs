@@ -110,10 +110,38 @@ namespace Structor.UI.Components
         }
 
         /// <summary>
+        /// Filters out THOUGHT blocks from AI responses (defense in depth - server should filter first)
+        /// </summary>
+        private string FilterThoughtBlocks(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return text;
+
+            // Remove complete THOUGHT blocks (multi-line)
+            text = Regex.Replace(text, @"THOUGHT[\s\S]*?(?=\n\n[A-Z]|\n\n\*|\n\n-|\n\n\d|$)", "",
+                RegexOptions.IgnoreCase);
+
+            // Remove standalone THOUGHT: lines
+            text = Regex.Replace(text, @"^\s*THOUGHT:.*$", "",
+                RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+            // Clean up extra whitespace
+            text = Regex.Replace(text, @"\n{3,}", "\n\n");
+
+            return text.Trim();
+        }
+
+        /// <summary>
         /// Adds an AI message to the chat with proper BiDi handling
         /// </summary>
         public void AddAIMessage(string message)
         {
+            // Filter out THOUGHT blocks before displaying (defense in depth)
+            message = FilterThoughtBlocks(message);
+
+            if (string.IsNullOrWhiteSpace(message))
+                return;
+
             var border = new Border { Style = _styleResolver("AIMessageStyle") };
             var stackPanel = new StackPanel();
 

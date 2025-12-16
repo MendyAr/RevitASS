@@ -5,13 +5,14 @@ Wall creation tools
 WALL_CREATION_TOOLS = [
     {
         "name": "createWall",
-        "description": """Creates a wall. Supports THREE modes:
-1. Between two parallel grids: gridStart='A', gridEnd='B' (wall from grid A to grid B)
-2. Between two grid intersections (POINTS): startPoint='A1', endPoint='A3' (wall from point A1 to point A3, where A1 = Grid A ∩ Grid 1)
-3. Multi-level: add baseLevelName + topLevelName for walls spanning floors
+        "description": """Creates a SINGLE wall. For multiple walls (perimeter), call multiple times with user confirmation.
 
-IMPORTANT: When user says 'point A1' or 'נקודה A1' or 'from A1 to B3', use startPoint/endPoint parameters!
-Grid intersection notation: 'A1' = intersection of Grid A and Grid 1""",
+Modes:
+1. Grid-to-grid: gridStart + gridEnd (wall between parallel grids)
+2. Point-to-point: startPoint + endPoint (grid intersections like 'A1', 'B3')
+3. Multi-level: baseLevelName + topLevelName (wall spanning floors)
+
+Grid intersection: 'A1' = Grid A ∩ Grid 1. For perimeter walls, query grids first to plan.""",
         "parameters": {
             "type": "object",
             "properties": {

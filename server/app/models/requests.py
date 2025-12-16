@@ -2,7 +2,7 @@
 Request DTOs for API endpoints
 """
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, List
 
 
 class CreateSessionRequest(BaseModel):
@@ -24,6 +24,23 @@ class FunctionResponseRequest(BaseModel):
     request_id: str = Field(..., description="Request ID from function_call response")
     function_name: str = Field(..., description="Name of the executed function")
     result: str = Field(..., description="Function execution result as string")
+
+
+class FunctionResponseItem(BaseModel):
+    """Single function response in a batch"""
+    function_name: str = Field(..., description="Name of the executed function")
+    result: str = Field(..., description="Function execution result as string")
+
+
+class MultipleFunctionResponsesRequest(BaseModel):
+    """Request to send multiple function execution results back to AI
+
+    Per Gemini docs for parallel function calling:
+    All function responses must be grouped together in one message.
+    """
+    session_id: str = Field(..., description="Session ID")
+    request_id: str = Field(..., description="Request ID from function_calls response")
+    function_responses: List[FunctionResponseItem] = Field(..., description="List of function responses")
 
 
 class CancelRequest(BaseModel):

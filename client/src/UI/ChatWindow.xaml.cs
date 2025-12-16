@@ -265,6 +265,9 @@ namespace Structor
         {
             while (!_cancellationTokenSource.IsCancellationRequested)
             {
+                // DEBUG: Log response type for diagnosis
+                System.Diagnostics.Debug.WriteLine($"[Structor] Response Type: '{response.Type}' | IsFunctionCalls: {response.IsFunctionCalls} | IsFunctionCall: {response.IsFunctionCall}");
+
                 if (response.IsCancelled)
                 {
                     return;
@@ -281,7 +284,7 @@ namespace Structor
                 }
                 else if (response.IsFunctionCall)
                 {
-                    // Execute function locally via router
+                    // Execute single function locally via router
                     string result = await _functionRouter.ExecuteAsync(
                         response.FunctionName,
                         response.FunctionArgs
@@ -295,6 +298,54 @@ namespace Structor
                     response = await _apiClient.SendFunctionResponseAsync(
                         response.FunctionName,
                         result,
+                        _cancellationTokenSource.Token
+                    );
+
+                    // Loop continues to handle chained function calls
+                }
+                else if (response.IsFunctionCalls)
+                {
+                    // DEBUG: Confirm this code path is reached
+                    System.Diagnostics.Debug.WriteLine($"[Structor] IsFunctionCalls handler triggered with {response.FunctionCalls?.Count ?? 0} calls");
+                    _messageDisplay.AddSystemMessage($"Executing {response.FunctionCalls?.Count ?? 0} parallel function calls...");
+
+                    // Execute MULTIPLE parallel function calls sequentially
+                    // (must be sequential due to Revit's single-threaded model)
+                    // Per Gemini docs: all function responses must be sent together
+                    var functionResponses = new System.Collections.Generic.List<FunctionResponseItem>();
+
+                    foreach (JObject funcCall in response.FunctionCalls)
+                    {
+                        if (_cancellationTokenSource.IsCancellationRequested)
+                            return;
+
+                        string functionName = funcCall["function_name"]?.ToString();
+                        JObject functionArgs = funcCall["function_args"] as JObject;
+
+                        if (string.IsNullOrEmpty(functionName))
+                            continue;
+
+                        // Execute function locally via router
+                        string result = await _functionRouter.ExecuteAsync(
+                            functionName,
+                            functionArgs
+                        );
+
+                        // Collect function response for batch sending
+                        functionResponses.Add(new FunctionResponseItem
+                        {
+                            FunctionName = functionName,
+                            Result = result
+                        });
+                    }
+
+                    // Check if cancelled during function execution
+                    if (_cancellationTokenSource.IsCancellationRequested)
+                        return;
+
+                    // Send all function responses together per Gemini docs
+                    response = await _apiClient.SendMultipleFunctionResponsesAsync(
+                        functionResponses,
                         _cancellationTokenSource.Token
                     );
 

@@ -162,6 +162,34 @@ namespace Structor.Services
         }
 
         /// <summary>
+        /// Send multiple function execution results back to AI together.
+        /// Per Gemini docs for parallel function calling:
+        /// All function responses must be grouped together in one message.
+        /// </summary>
+        public async Task<ChatResponse> SendMultipleFunctionResponsesAsync(
+            System.Collections.Generic.List<FunctionResponseItem> functionResponses,
+            CancellationToken cancellationToken = default)
+        {
+            EnsureSession();
+
+            var request = new
+            {
+                session_id = _sessionId,
+                request_id = _currentRequestId,
+                function_responses = functionResponses.ConvertAll(fr => new
+                {
+                    function_name = fr.FunctionName,
+                    result = fr.Result
+                })
+            };
+
+            var response = await PostAsync("/chat/function-responses", request, cancellationToken);
+            _currentRequestId = response["request_id"]?.ToString();
+
+            return ParseChatResponse(response);
+        }
+
+        /// <summary>
         /// Cancel current request
         /// </summary>
         public async Task CancelAsync()
@@ -235,6 +263,7 @@ namespace Structor.Services
                 Content = json["content"]?.ToString(),
                 FunctionName = json["function_name"]?.ToString(),
                 FunctionArgs = json["function_args"] as JObject,
+                FunctionCalls = json["function_calls"] as JArray,
                 Error = json["error"]?.ToString()
             };
         }
@@ -273,11 +302,31 @@ namespace Structor.Services
         public string Content { get; set; }
         public string FunctionName { get; set; }
         public JObject FunctionArgs { get; set; }
+        public JArray FunctionCalls { get; set; }
         public string Error { get; set; }
 
         public bool IsText => Type == "text";
         public bool IsFunctionCall => Type == "function_call";
+        public bool IsFunctionCalls => Type == "function_calls";
         public bool IsError => Type == "error";
         public bool IsCancelled => Type == "cancelled";
+    }
+
+    /// <summary>
+    /// Individual function call info for parallel execution
+    /// </summary>
+    public class FunctionCallInfo
+    {
+        public string FunctionName { get; set; }
+        public JObject FunctionArgs { get; set; }
+    }
+
+    /// <summary>
+    /// Function response item for batch responses
+    /// </summary>
+    public class FunctionResponseItem
+    {
+        public string FunctionName { get; set; }
+        public string Result { get; set; }
     }
 }

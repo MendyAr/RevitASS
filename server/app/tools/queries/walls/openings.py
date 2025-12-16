@@ -74,5 +74,23 @@ WALL_OPENINGS_TOOLS = [
             },
             "required": ["openingType"]
         }
+    },
+    {
+        "name": "getOpeningLocations",
+        "description": "Gets XYZ coordinates (center points) of openings (holes/voids) in walls for placing doors/windows at exact locations. Returns the center position of each geometric opening/void/cut in walls. MUST USE THIS when user wants to place doors or windows where openings already exist, or needs exact coordinates of holes in walls (e.g., 'put doors where the openings are', 'place doors at the hole locations', 'שים דלתות במקום הפתחים', 'תמקם דלתות בחורים')",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "wallId": {
+                    "type": "string",
+                    "description": "Optional: specific wall ID to get openings from. If not provided, returns openings from all walls."
+                },
+                "levelName": {
+                    "type": "string",
+                    "description": "Optional: level name to filter walls (e.g., 'Level 1', 'L08')"
+                }
+            },
+            "required": []
+        }
     }
 ]

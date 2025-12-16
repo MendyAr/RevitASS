@@ -26,6 +26,7 @@ namespace Structor.Commands
         private readonly StructuralCreator _structuralCreator;
         private readonly GridLevelCreator _gridLevelCreator;
         private readonly RoomCreator _roomCreator;
+        private readonly SheetCreator _sheetCreator;
 
         // Modifiers
         private readonly ElementModifier _elementModifier;
@@ -52,6 +53,7 @@ namespace Structor.Commands
             _structuralCreator = new StructuralCreator(_doc, _cache);
             _gridLevelCreator = new GridLevelCreator(_doc, _cache);
             _roomCreator = new RoomCreator(_doc, _cache);
+            _sheetCreator = new SheetCreator(_doc);
 
             // Initialize modifiers
             _elementModifier = new ElementModifier(_doc);
@@ -107,6 +109,9 @@ namespace Structor.Commands
 
         public string CreateRoom(string levelName, double x, double y, string roomName = null, string roomNumber = null)
             => _roomCreator.CreateRoom(levelName, x, y, roomName, roomNumber);
+
+        public string CreateSheet(string sheetNumber, string sheetName, string titleBlockName = null)
+            => _sheetCreator.CreateSheet(sheetNumber, sheetName, titleBlockName);
 
         #endregion
 

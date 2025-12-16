@@ -73,11 +73,15 @@ class FunctionRegistry:
         cls._register_query("getWallOpenings", "walls", "openings")
         cls._register_query("analyzeWallOpenings", "walls", "openings")
         cls._register_query("getOpeningsByType", "walls", "openings")
+        cls._register_query("getWallsWithGeometry", "walls", "geometry")
+        cls._register_query("getOpeningLocations", "walls", "openings")
 
         # Floor queries
         cls._register_query("getFloorsByLevel", "floors", "analysis")
         cls._register_query("analyzeFloorConnections", "floors", "connections")
         cls._register_query("analyzeSlopedFloors", "floors", "slopes")
+        cls._register_query("analyzeFloorOpenings", "floors", "openings")
+        cls._register_query("getFloorOpenings", "floors", "openings")
 
         # Spatial queries
         cls._register_query("calculateElementVolume", "spatial", "volume")
@@ -109,6 +113,10 @@ class FunctionRegistry:
         cls._register_command("rotateElement", "modification", "transform")
         cls._register_command("copyElement", "modification", "copy")
         cls._register_command("copyElementToLevel", "modification", "copy")
+        cls._register_command("resetWallProfile", "modification", "profile")
+
+        # Sheet creation
+        cls._register_command("createSheet", "creation", "sheets")
 
         # Deletion commands (destructive, require dry run)
         cls._register_command("deleteElement", "deletion", "single", destructive=True)
@@ -116,6 +124,18 @@ class FunctionRegistry:
                             destructive=True, requires_dry_run=True)
         cls._register_command("deleteElementsBetweenGrids", "deletion", "bulk",
                             destructive=True, requires_dry_run=True)
+        cls._register_command("deleteWallOpenings", "deletion", "openings", destructive=True)
+
+        # View visibility commands (category-level)
+        cls._register_command("hideCategories", "view", "visibility")
+        cls._register_command("showCategories", "view", "visibility")
+        cls._register_command("isolateCategories", "view", "visibility")
+        cls._register_command("resetView", "view", "visibility")
+
+        # View visibility commands (element-level)
+        cls._register_command("isolateElements", "view", "visibility")
+        cls._register_command("hideElements", "view", "visibility")
+        cls._register_command("showElements", "view", "visibility")
 
     @classmethod
     def _register_query(cls, name: str, domain: str, category: str) -> None:

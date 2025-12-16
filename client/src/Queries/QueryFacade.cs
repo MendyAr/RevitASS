@@ -35,6 +35,7 @@ namespace Structor.Queries
         // Wall analyzers
         private WallAnalyzer _wallAnalyzer;
         private WallOpeningsAnalyzer _wallOpenings;
+        private WallGeometryProvider _wallGeometry;
 
         // Floor analyzers
         private FloorAnalyzer _floorAnalyzer;
@@ -97,6 +98,9 @@ namespace Structor.Queries
 
         public WallOpeningsAnalyzer WallOpenings =>
             _wallOpenings ??= new WallOpeningsAnalyzer(_doc);
+
+        public WallGeometryProvider WallGeometry =>
+            _wallGeometry ??= new WallGeometryProvider(_doc);
 
         #endregion
 
@@ -241,6 +245,20 @@ namespace Structor.Queries
         /// </summary>
         public string GetOpeningsByType(string openingType, string levelName = null, bool includeDetails = true, int limit = 50) =>
             WallOpenings.GetOpeningsByType(openingType, levelName, includeDetails, limit);
+
+        /// <summary>
+        /// Gets walls with their geometry (positions as grid intersections).
+        /// If levelName is null, returns walls from all levels grouped by level.
+        /// </summary>
+        public string GetWallsWithGeometry(string levelName = null, string wallFunction = "all") =>
+            WallGeometry.GetWallsWithGeometry(levelName, wallFunction);
+
+        /// <summary>
+        /// Gets opening locations with XYZ coordinates for placing doors/windows at those locations.
+        /// Returns JSON with center point of each opening (holes, voids) in walls.
+        /// </summary>
+        public string GetOpeningLocations(string wallId = null, string levelName = null) =>
+            WallOpenings.GetOpeningLocations(wallId, levelName);
 
         #endregion
 

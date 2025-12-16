@@ -18,6 +18,22 @@ namespace Structor.Queries.Walls
     }
 
     /// <summary>
+    /// Data class for opening location with full XYZ coordinates
+    /// </summary>
+    public class OpeningLocation
+    {
+        public int ElementId { get; set; }
+        public string Category { get; set; }  // Door, Window, Generic Opening
+        public string TypeName { get; set; }
+        public double CenterX { get; set; }  // mm
+        public double CenterY { get; set; }  // mm
+        public double CenterZ { get; set; }  // mm (from level)
+        public double Width { get; set; }    // mm
+        public double Height { get; set; }   // mm
+        public int HostWallId { get; set; }
+    }
+
+    /// <summary>
     /// Data class for storing opening dimension information used in AnalyzeWallOpenings
     /// </summary>
     internal class OpeningDimensionInfo
@@ -419,6 +435,268 @@ namespace Structor.Queries.Walls
             catch (Exception ex)
             {
                 return $"Error getting wall openings: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Get opening locations with XYZ coordinates for placing doors/windows at those locations.
+        /// Returns JSON with center point of each opening detected in walls.
+        /// </summary>
+        public string GetOpeningLocations(string wallId = null, string levelName = null)
+        {
+            try
+            {
+                var openings = new List<OpeningLocation>();
+                IEnumerable<Wall> walls;
+
+                // Get walls to analyze
+                if (!string.IsNullOrEmpty(wallId))
+                {
+                    // Single wall
+                    if (!long.TryParse(wallId, out long wallIdValue))
+                        return $"{{\"error\": \"Invalid wall ID '{wallId}'\"}}";
+
+                    var wall = _doc.GetElement(new ElementId(wallIdValue)) as Wall;
+                    if (wall == null)
+                        return $"{{\"error\": \"Wall with ID {wallId} not found\"}}";
+
+                    walls = new[] { wall };
+                }
+                else if (!string.IsNullOrEmpty(levelName))
+                {
+                    // All walls on a level
+                    var level = new FilteredElementCollector(_doc)
+                        .OfClass(typeof(Level))
+                        .Cast<Level>()
+                        .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
+
+                    if (level == null)
+                        return $"{{\"error\": \"Level '{levelName}' not found\"}}";
+
+                    walls = new FilteredElementCollector(_doc)
+                        .OfClass(typeof(Wall))
+                        .WhereElementIsNotElementType()
+                        .WherePasses(new ElementLevelFilter(level.Id))
+                        .Cast<Wall>();
+                }
+                else
+                {
+                    return "{\"error\": \"Must specify either wallId or levelName\"}";
+                }
+
+                foreach (var wall in walls)
+                {
+                    int hostWallId = (int)wall.Id.Value;
+
+                    // Get geometric openings (holes in wall face)
+                    var geometricOpenings = DetectGeometricOpeningsWithLocation(wall);
+                    foreach (var geoOpening in geometricOpenings)
+                    {
+                        geoOpening.HostWallId = hostWallId;
+                        openings.Add(geoOpening);
+                    }
+
+                    // Also get existing doors/windows for completeness
+                    var doors = GetHostedElements(wall, BuiltInCategory.OST_Doors);
+                    foreach (var door in doors)
+                    {
+                        var loc = GetElementLocation(door);
+                        if (loc != null)
+                        {
+                            loc.HostWallId = hostWallId;
+                            loc.Category = "Door";
+                            openings.Add(loc);
+                        }
+                    }
+
+                    var windows = GetHostedElements(wall, BuiltInCategory.OST_Windows);
+                    foreach (var window in windows)
+                    {
+                        var loc = GetElementLocation(window);
+                        if (loc != null)
+                        {
+                            loc.HostWallId = hostWallId;
+                            loc.Category = "Window";
+                            openings.Add(loc);
+                        }
+                    }
+                }
+
+                // Build JSON response
+                var sb = new StringBuilder();
+                sb.AppendLine("{");
+                sb.AppendLine($"  \"count\": {openings.Count},");
+                sb.AppendLine("  \"openings\": [");
+
+                for (int i = 0; i < openings.Count; i++)
+                {
+                    var o = openings[i];
+                    sb.AppendLine("    {");
+                    sb.AppendLine($"      \"elementId\": {o.ElementId},");
+                    sb.AppendLine($"      \"category\": \"{o.Category}\",");
+                    sb.AppendLine($"      \"typeName\": \"{o.TypeName}\",");
+                    sb.AppendLine($"      \"centerX\": {o.CenterX:F1},");
+                    sb.AppendLine($"      \"centerY\": {o.CenterY:F1},");
+                    sb.AppendLine($"      \"centerZ\": {o.CenterZ:F1},");
+                    sb.AppendLine($"      \"width\": {o.Width:F1},");
+                    sb.AppendLine($"      \"height\": {o.Height:F1},");
+                    sb.AppendLine($"      \"hostWallId\": {o.HostWallId}");
+                    sb.Append("    }");
+                    if (i < openings.Count - 1) sb.Append(",");
+                    sb.AppendLine();
+                }
+
+                sb.AppendLine("  ]");
+                sb.AppendLine("}");
+
+                return sb.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"{{\"error\": \"{ex.Message.Replace("\"", "'")}\"}}";
+            }
+        }
+
+        /// <summary>
+        /// Gets location info from an element (door/window)
+        /// </summary>
+        private OpeningLocation GetElementLocation(FamilyInstance element)
+        {
+            try
+            {
+                if (element.Location is LocationPoint locPoint)
+                {
+                    var point = locPoint.Point;
+
+                    // Get dimensions
+                    double width = 0, height = 0;
+                    var isDoor = element.Category?.Id.Value == (int)BuiltInCategory.OST_Doors;
+
+                    if (isDoor)
+                    {
+                        var widthParam = element.get_Parameter(BuiltInParameter.DOOR_WIDTH);
+                        var heightParam = element.get_Parameter(BuiltInParameter.DOOR_HEIGHT);
+                        width = widthParam?.AsDouble() ?? 0;
+                        height = heightParam?.AsDouble() ?? 0;
+                    }
+                    else
+                    {
+                        var widthParam = element.get_Parameter(BuiltInParameter.WINDOW_WIDTH);
+                        var heightParam = element.get_Parameter(BuiltInParameter.WINDOW_HEIGHT);
+                        width = widthParam?.AsDouble() ?? 0;
+                        height = heightParam?.AsDouble() ?? 0;
+                    }
+
+                    return new OpeningLocation
+                    {
+                        ElementId = (int)element.Id.Value,
+                        TypeName = GetElementTypeName(element),
+                        CenterX = point.X * 304.8,
+                        CenterY = point.Y * 304.8,
+                        CenterZ = point.Z * 304.8,
+                        Width = width * 304.8,
+                        Height = height * 304.8
+                    };
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>
+        /// Detects geometric openings with full XYZ location
+        /// </summary>
+        private List<OpeningLocation> DetectGeometricOpeningsWithLocation(Wall wall)
+        {
+            var openings = new List<OpeningLocation>();
+
+            try
+            {
+                var exteriorFaceRefs = HostObjectUtils.GetSideFaces(wall, ShellLayerType.Exterior);
+
+                if (exteriorFaceRefs != null && exteriorFaceRefs.Count > 0)
+                {
+                    foreach (var faceRef in exteriorFaceRefs)
+                    {
+                        var face = wall.GetGeometryObjectFromReference(faceRef) as Face;
+
+                        if (face != null)
+                        {
+                            var edgeLoops = face.EdgeLoops;
+
+                            if (edgeLoops.Size > 1)
+                            {
+                                // Skip first loop (outer boundary), process holes
+                                for (int i = 1; i < edgeLoops.Size; i++)
+                                {
+                                    var hole = edgeLoops.get_Item(i);
+                                    var openingLoc = AnalyzeHoleBoundaryWithLocation(hole);
+                                    if (openingLoc != null)
+                                    {
+                                        openings.Add(openingLoc);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return openings;
+        }
+
+        /// <summary>
+        /// Analyzes hole boundary and returns full location info
+        /// </summary>
+        private OpeningLocation AnalyzeHoleBoundaryWithLocation(EdgeArray edgeLoop)
+        {
+            try
+            {
+                double minX = double.MaxValue, maxX = double.MinValue;
+                double minY = double.MaxValue, maxY = double.MinValue;
+                double minZ = double.MaxValue, maxZ = double.MinValue;
+
+                foreach (Edge edge in edgeLoop)
+                {
+                    var curve = edge.AsCurve();
+                    var start = curve.GetEndPoint(0);
+                    var end = curve.GetEndPoint(1);
+
+                    minX = Math.Min(minX, Math.Min(start.X, end.X));
+                    maxX = Math.Max(maxX, Math.Max(start.X, end.X));
+                    minY = Math.Min(minY, Math.Min(start.Y, end.Y));
+                    maxY = Math.Max(maxY, Math.Max(start.Y, end.Y));
+                    minZ = Math.Min(minZ, Math.Min(start.Z, end.Z));
+                    maxZ = Math.Max(maxZ, Math.Max(start.Z, end.Z));
+                }
+
+                // Calculate dimensions and center in mm
+                double width = Math.Max(maxX - minX, maxY - minY) * 304.8;
+                double height = (maxZ - minZ) * 304.8;
+
+                // Filter out tiny gaps
+                if (width < 50 || height < 50) return null;
+
+                double centerX = (minX + maxX) / 2 * 304.8;
+                double centerY = (minY + maxY) / 2 * 304.8;
+                double centerZ = (minZ + maxZ) / 2 * 304.8;
+
+                return new OpeningLocation
+                {
+                    ElementId = 0,  // Geometric openings don't have element IDs
+                    Category = "Generic Opening",
+                    TypeName = ClassifyOpeningByDimensions(width, height),
+                    CenterX = centerX,
+                    CenterY = centerY,
+                    CenterZ = centerZ,
+                    Width = width,
+                    Height = height
+                };
+            }
+            catch
+            {
+                return null;
             }
         }
 

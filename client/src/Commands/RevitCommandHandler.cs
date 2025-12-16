@@ -337,6 +337,14 @@ namespace Structor.Commands
                         args["wallId"]?.ToString()
                     );
 
+                // Sheet creation commands
+                case "createSheet":
+                    return _facade.CreateSheet(
+                        args["sheetNumber"]?.ToString(),
+                        args["sheetName"]?.ToString(),
+                        args["titleBlockName"]?.ToString()
+                    );
+
                 default:
                     return $"Error: Unknown command '{request.FunctionName}'";
             }

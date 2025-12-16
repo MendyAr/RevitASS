@@ -34,6 +34,8 @@ namespace Structor.Services.FunctionRouting
             "getWallOpenings",
             "analyzeWallOpenings",
             "getOpeningsByType",
+            "getWallsWithGeometry",
+            "getOpeningLocations",
 
             // Floor queries
             "getFloorsByLevel",
@@ -66,6 +68,7 @@ namespace Structor.Services.FunctionRouting
             "createCeiling",
             "createGrid",
             "createLevel",
+            "createSheet",
 
             // Modification
             "modifyElementParameter",

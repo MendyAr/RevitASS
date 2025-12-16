@@ -78,39 +78,66 @@ namespace Structor.Queries.Spatial
                     return result.ToString();
                 }
 
-                result.AppendLine($"Found {overlaps.Count} potential overlap(s)/duplicate(s):");
-                result.AppendLine();
+                // Separate by severity
+                var duplicates = overlaps.Where(o => o.overlapType.StartsWith("DUPLICATE")).ToList();
+                var overlapsReview = overlaps.Where(o => o.overlapType.StartsWith("OVERLAP")).ToList();
+                var stacked = overlaps.Where(o => o.overlapType.StartsWith("STACKED")).ToList();
 
-                // Group by category
-                var groupedByCategory = overlaps.GroupBy(o => o.elem1.Category?.Name ?? "Unknown");
-
-                foreach (var categoryGroup in groupedByCategory)
+                // CRITICAL: True duplicates (should delete)
+                if (duplicates.Count > 0)
                 {
-                    result.AppendLine($"▶ {categoryGroup.Key}: {categoryGroup.Count()} overlap(s)");
-                    result.AppendLine();
-
+                    result.AppendLine($"=== DUPLICATES ({duplicates.Count}) - DELETE ONE ===");
                     int count = 0;
-                    foreach (var overlap in categoryGroup)
+                    foreach (var dup in duplicates.Take(10))
                     {
                         count++;
-                        if (count > 10)
-                        {
-                            result.AppendLine($"  ... and {categoryGroup.Count() - 10} more");
-                            break;
-                        }
-
-                        result.AppendLine($"  {count}. {overlap.overlapType}");
-                        result.AppendLine($"     Element 1: ID {overlap.elem1.Id.Value} - {GetElementTypeName(overlap.elem1)}");
-                        result.AppendLine($"     Element 2: ID {overlap.elem2.Id.Value} - {GetElementTypeName(overlap.elem2)}");
-                        result.AppendLine($"     Distance: {overlap.distance * 304.8:F1}mm");
+                        result.AppendLine($"  {count}. {dup.overlapType}");
+                        result.AppendLine($"     Element 1: ID {dup.elem1.Id.Value} - {GetElementTypeName(dup.elem1)}");
+                        result.AppendLine($"     Element 2: ID {dup.elem2.Id.Value} - {GetElementTypeName(dup.elem2)}");
                         result.AppendLine();
                     }
+                    if (duplicates.Count > 10)
+                        result.AppendLine($"  ... and {duplicates.Count - 10} more duplicates");
+                    result.AppendLine();
+                }
+
+                // WARNING: Close elements (review needed)
+                if (overlapsReview.Count > 0)
+                {
+                    result.AppendLine($"=== OVERLAPS ({overlapsReview.Count}) - REVIEW ===");
+                    int count = 0;
+                    foreach (var ovr in overlapsReview.Take(10))
+                    {
+                        count++;
+                        result.AppendLine($"  {count}. {ovr.overlapType}");
+                        result.AppendLine($"     Element 1: ID {ovr.elem1.Id.Value}");
+                        result.AppendLine($"     Element 2: ID {ovr.elem2.Id.Value}");
+                        result.AppendLine($"     Distance: {ovr.distance * 304.8:F1}mm");
+                        result.AppendLine();
+                    }
+                    if (overlapsReview.Count > 10)
+                        result.AppendLine($"  ... and {overlapsReview.Count - 10} more overlaps");
+                    result.AppendLine();
+                }
+
+                // INFO: Stacked elements (normal construction)
+                if (stacked.Count > 0)
+                {
+                    result.AppendLine($"=== STACKED ({stacked.Count}) - NORMAL ===");
+                    result.AppendLine("Columns at same XY on different floors (intentional):");
+                    foreach (var stk in stacked.Take(5))
+                    {
+                        result.AppendLine($"  - ID {stk.elem1.Id.Value} / ID {stk.elem2.Id.Value}: {stk.overlapType}");
+                    }
+                    if (stacked.Count > 5)
+                        result.AppendLine($"  ... and {stacked.Count - 5} more stacked");
+                    result.AppendLine();
                 }
 
                 result.AppendLine("=== SUMMARY ===");
-                result.AppendLine($"Total overlaps found: {overlaps.Count}");
-                result.AppendLine();
-                result.AppendLine("To fix: Review element IDs above and delete duplicates or move overlapping elements.");
+                result.AppendLine($"Duplicates (delete): {duplicates.Count}");
+                result.AppendLine($"Overlaps (review): {overlapsReview.Count}");
+                result.AppendLine($"Stacked (normal): {stacked.Count}");
 
                 return result.ToString();
             }
@@ -182,13 +209,44 @@ namespace Structor.Queries.Spatial
                 // Point-based elements (columns)
                 if (loc1 is LocationPoint lp1 && loc2 is LocationPoint lp2)
                 {
-                    double distance = lp1.Point.DistanceTo(lp2.Point);
-                    if (distance <= toleranceFeet)
+                    // Calculate HORIZONTAL distance (XY plane only)
+                    double horizontalDistance = GetHorizontalDistance(lp1.Point, lp2.Point);
+
+                    // If not horizontally close, not a duplicate
+                    if (horizontalDistance > toleranceFeet)
+                        return null;
+
+                    // Get level information for both elements
+                    var level1Info = GetElementBaseLevelInfo(elem1);
+                    var level2Info = GetElementBaseLevelInfo(elem2);
+
+                    // Check if elements are on the same level
+                    bool sameLevel = false;
+                    if (level1Info.HasValue && level2Info.HasValue)
                     {
-                        if (distance < 0.001) // Nearly exact same point
-                            return ("DUPLICATE - Same location", distance);
+                        sameLevel = level1Info.Value.baseLevel.Id == level2Info.Value.baseLevel.Id;
+                    }
+                    else
+                    {
+                        // Fallback: compare Z coordinates if level info unavailable
+                        double zDiff = Math.Abs(lp1.Point.Z - lp2.Point.Z);
+                        sameLevel = zDiff <= toleranceFeet;
+                    }
+
+                    if (sameLevel)
+                    {
+                        // TRUE DUPLICATE: Same level AND same XY position
+                        if (horizontalDistance < 0.001)
+                            return ("DUPLICATE - Same location, same level", horizontalDistance);
                         else
-                            return ("OVERLAP - Very close", distance);
+                            return ("OVERLAP - Very close on same level", horizontalDistance);
+                    }
+                    else
+                    {
+                        // STACKED COLUMNS: Same XY but different levels = NORMAL
+                        string level1Name = level1Info?.levelName ?? "Unknown";
+                        string level2Name = level2Info?.levelName ?? "Unknown";
+                        return ($"STACKED - Same XY, different levels ({level1Name} / {level2Name})", horizontalDistance);
                     }
                 }
                 // Curve-based elements (walls, beams)
@@ -316,6 +374,51 @@ namespace Structor.Queries.Spatial
                 .OfClass(typeof(Level))
                 .Cast<Level>()
                 .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Extracts base level information from an element
+        /// </summary>
+        private (Level baseLevel, double baseElevation, string levelName)? GetElementBaseLevelInfo(Element element)
+        {
+            try
+            {
+                if (element is FamilyInstance fi)
+                {
+                    var baseLevelParam = fi.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_PARAM);
+                    if (baseLevelParam != null && baseLevelParam.HasValue)
+                    {
+                        var baseLevelId = baseLevelParam.AsElementId();
+                        var baseLevel = _doc.GetElement(baseLevelId) as Level;
+                        if (baseLevel != null)
+                        {
+                            double baseElevation = baseLevel.Elevation;
+                            var baseOffsetParam = fi.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM);
+                            if (baseOffsetParam != null && baseOffsetParam.HasValue)
+                            {
+                                baseElevation += baseOffsetParam.AsDouble();
+                            }
+                            return (baseLevel, baseElevation, baseLevel.Name);
+                        }
+                    }
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Calculates horizontal (XY plane) distance, ignoring Z
+        /// </summary>
+        private double GetHorizontalDistance(XYZ point1, XYZ point2)
+        {
+            return Math.Sqrt(
+                Math.Pow(point2.X - point1.X, 2) +
+                Math.Pow(point2.Y - point1.Y, 2)
+            );
         }
     }
 }

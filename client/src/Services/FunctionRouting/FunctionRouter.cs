@@ -235,6 +235,18 @@ namespace Structor.Services.FunctionRouting
                         args["includeDetails"]?.ToObject<bool>() ?? true
                     );
 
+                case "getWallsWithGeometry":
+                    return _queryFacade.GetWallsWithGeometry(
+                        args["levelName"]?.ToString(),
+                        args["wallFunction"]?.ToString() ?? "all"
+                    );
+
+                case "getOpeningLocations":
+                    return _queryFacade.GetOpeningLocations(
+                        args["wallId"]?.ToString(),
+                        args["levelName"]?.ToString()
+                    );
+
                 default:
                     return $"Error: Unknown query function '{functionName}'";
             }

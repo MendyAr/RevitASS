@@ -2,7 +2,7 @@
 <RevitAddIns>
   <AddIn Type="Command">
     <Name>Structor</Name>
-    <Assembly>C:\RevitAss\client\bin\Debug\Structor.dll</Assembly>
+    <Assembly>C:\RevitAss\client\bin\Release\Structor.dll</Assembly>
     <AddInId>F8A3B2C1-D4E5-6F78-9A0B-1C2D3E4F5A6B</AddInId>
     <FullClassName>Structor.OpenChatCommand</FullClassName>
     <VendorId>Structor</VendorId>

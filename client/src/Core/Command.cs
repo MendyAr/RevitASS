@@ -22,6 +22,17 @@ namespace Structor
                 UIDocument uidoc = uiApp.ActiveUIDocument;
                 Document doc = uidoc.Document;
 
+                // Get Autodesk account info for license validation
+                var rvtApp = uiApp.Application;
+                string autodeskId = null;
+                string autodeskUsername = null;
+
+                if (Autodesk.Revit.ApplicationServices.Application.IsLoggedIn)
+                {
+                    autodeskId = rvtApp.LoginUserId;
+                    autodeskUsername = rvtApp.Username;
+                }
+
                 // Create query facade for all read operations
                 QueryFacade queryFacade = new QueryFacade(doc, uidoc);
 
@@ -31,8 +42,8 @@ namespace Structor
                 // Register the Idling event handler for fast command execution
                 commandHandler.RegisterIdlingHandler(uiApp);
 
-                // Create and open the chat window with query facade and command handler
-                ChatWindow window = new ChatWindow(queryFacade, commandHandler);
+                // Create and open the chat window with query facade, command handler, and Autodesk info
+                ChatWindow window = new ChatWindow(queryFacade, commandHandler, autodeskId, autodeskUsername);
 
                 // Show() - Modeless window (allows working in Revit while chatting)
                 window.Show();

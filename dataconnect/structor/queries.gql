@@ -1,0 +1,177 @@
+# Structor Data Connect Queries
+# Read operations for users, conversations, messages, and tasks
+
+# Get user by Firebase UID
+query GetUser($id: String!) @auth(level: PUBLIC) {
+  user(id: $id) {
+    id
+    email
+    autodeskId
+    autodeskUsername
+    linkedAt
+    totalTokensUsed
+    createdAt
+  }
+}
+
+# Find user by Autodesk ID (to check if license is already linked)
+query GetUserByAutodeskId($autodeskId: String!) @auth(level: PUBLIC) {
+  users(where: { autodeskId: { eq: $autodeskId } }, limit: 1) {
+    id
+    email
+    autodeskId
+    autodeskUsername
+  }
+}
+
+# List user conversations (most recent first)
+query ListConversations($userId: String!) @auth(level: PUBLIC) {
+  conversations(where: { user: { id: { eq: $userId } } }, orderBy: { updatedAt: DESC }) {
+    id
+    title
+    adkSessionId
+    messageCount
+    createdAt
+    updatedAt
+  }
+}
+
+# Get single conversation by ID
+query GetConversation($id: UUID!) @auth(level: PUBLIC) {
+  conversation(id: $id) {
+    id
+    title
+    adkSessionId
+    messageCount
+    totalPromptTokens
+    totalOutputTokens
+    totalCachedTokens
+    user {
+      id
+    }
+    createdAt
+    updatedAt
+  }
+}
+
+# Get messages for a conversation (paginated)
+query GetMessages($conversationId: UUID!, $limit: Int) @auth(level: PUBLIC) {
+  messages(
+    where: { conversation: { id: { eq: $conversationId } } }
+    orderBy: { createdAt: ASC }
+    limit: $limit
+  ) {
+    id
+    role
+    content
+    promptTokens
+    outputTokens
+    cachedTokens
+    totalTokens
+    taskId
+    createdAt
+  }
+}
+
+# Get task by ID
+query GetTask($id: UUID!) @auth(level: PUBLIC) {
+  task(id: $id) {
+    id
+    userMessage
+    status
+    result
+    error
+    createdAt
+    completedAt
+    conversation {
+      id
+    }
+    user {
+      id
+    }
+  }
+}
+
+# List tasks for a user (most recent first)
+query ListUserTasks($userId: String!, $limit: Int) @auth(level: PUBLIC) {
+  tasks(
+    where: { user: { id: { eq: $userId } } }
+    orderBy: { createdAt: DESC }
+    limit: $limit
+  ) {
+    id
+    userMessage
+    status
+    createdAt
+    completedAt
+    conversation {
+      id
+      title
+    }
+  }
+}
+
+# Get user preferences (key is userId - the foreign key column name)
+query GetUserPreferences($userId: String!) @auth(level: PUBLIC) {
+  userPreferences(key: { userId: $userId }) {
+    language
+    responseStyle
+    updatedAt
+  }
+}
+
+# Get conversation by ADK session ID (used after insert to retrieve generated ID)
+query GetConversationBySession($adkSessionId: String!, $userId: String!) @auth(level: PUBLIC) {
+  conversations(
+    where: {
+      adkSessionId: { eq: $adkSessionId }
+      user: { id: { eq: $userId } }
+    }
+    limit: 1
+  ) {
+    id
+    title
+    adkSessionId
+    messageCount
+    createdAt
+    updatedAt
+  }
+}
+
+# Get most recent task for a conversation (used after insert to retrieve generated ID)
+query GetRecentTask($conversationId: UUID!, $userId: String!) @auth(level: PUBLIC) {
+  tasks(
+    where: {
+      conversation: { id: { eq: $conversationId } }
+      user: { id: { eq: $userId } }
+    }
+    orderBy: { createdAt: DESC }
+    limit: 1
+  ) {
+    id
+    userMessage
+    status
+    createdAt
+    conversation { id }
+    user { id }
+  }
+}
+
+# Get most recent message for a conversation (used after insert to retrieve generated ID)
+query GetRecentMessage($conversationId: UUID!) @auth(level: PUBLIC) {
+  messages(
+    where: { conversation: { id: { eq: $conversationId } } }
+    orderBy: { createdAt: DESC }
+    limit: 1
+  ) {
+    id
+    role
+    content
+    promptTokens
+    outputTokens
+    cachedTokens
+    totalTokens
+    taskId
+    createdAt
+  }
+}

@@ -1,0 +1,6 @@
+connectorId: "structor"
+authMode: "PUBLIC"
+generate:
+  javascriptSdk:
+    outputDir: "../generated/js"
+    package: "@structor/dataconnect"

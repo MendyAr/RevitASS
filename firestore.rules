@@ -1,0 +1,90 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ═══════════════════════════════════════════════════════════════
+    // HELPER FUNCTIONS
+    // ═══════════════════════════════════════════════════════════════
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isServiceAccount() {
+      return isSignedIn() &&
+             request.auth.token.email != null &&
+             request.auth.token.email.matches('.*@.*\\.iam\\.gserviceaccount\\.com$');
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // USER DATA (Nested: users/{userId}/conversations/messages)
+    // ═══════════════════════════════════════════════════════════════
+
+    // Users can only access their own data
+    match /users/{userId} {
+      allow read, write: if isOwner(userId) || isServiceAccount();
+
+      // Conversations subcollection
+      match /conversations/{convId} {
+        allow read, write: if isOwner(userId) || isServiceAccount();
+
+        // Messages subcollection
+        match /messages/{msgId} {
+          allow read, create: if isOwner(userId) || isServiceAccount();
+          allow update, delete: if isServiceAccount();
+        }
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // LICENSE MANAGEMENT
+    // ═══════════════════════════════════════════════════════════════
+
+    // Licenses - users can read their own, only service can write
+    match /licenses/{licenseId} {
+      allow read: if isSignedIn() && resource.data.owner_uid == request.auth.uid;
+      allow write: if isServiceAccount();
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // DEVICE MANAGEMENT
+    // ═══════════════════════════════════════════════════════════════
+
+    // Devices - users can manage their own devices
+    match /devices/{deviceId} {
+      allow read: if isSignedIn() &&
+        (resource.data.user_id == request.auth.uid || isServiceAccount());
+      allow create: if isSignedIn() &&
+        (request.resource.data.user_id == request.auth.uid || isServiceAccount());
+      allow update, delete: if isSignedIn() &&
+        (resource.data.user_id == request.auth.uid || isServiceAccount());
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // SESSION MANAGEMENT
+    // ═══════════════════════════════════════════════════════════════
+
+    // Active sessions - users can read their own, service account manages
+    match /active_sessions/{sessionId} {
+      allow read: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow write: if isServiceAccount();
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // TASK MANAGEMENT (Top-level for real-time monitoring)
+    // ═══════════════════════════════════════════════════════════════
+
+    // Tasks - users can read/create their own, service can update
+    match /tasks/{taskId} {
+      allow read: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
+      allow update: if isServiceAccount();
+      allow delete: if isServiceAccount();
+    }
+  }
+}

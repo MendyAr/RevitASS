@@ -1,0 +1,138 @@
+# Structor Data Connect Mutations
+# Write operations for users, conversations, messages, and tasks
+
+# Create or update user on first login
+mutation UpsertUser($id: String!, $email: String) @auth(level: PUBLIC) {
+  user_upsert(data: { id: $id, email: $email })
+}
+
+# Link Autodesk/Revit account to user
+mutation LinkAutodeskAccount(
+  $userId: String!
+  $autodeskId: String!
+  $autodeskUsername: String
+) @auth(level: PUBLIC) {
+  user_update(id: $userId, data: {
+    autodeskId: $autodeskId
+    autodeskUsername: $autodeskUsername
+  })
+}
+
+# Create new conversation
+mutation CreateConversation($userId: String!, $title: String, $adkSessionId: String)
+@auth(level: PUBLIC) {
+  conversation_insert(data: {
+    user: { id: $userId }
+    title: $title
+    adkSessionId: $adkSessionId
+  })
+}
+
+# Update conversation metadata
+mutation UpdateConversation(
+  $id: UUID!
+  $title: String
+  $messageCount: Int
+  $adkSessionId: String
+) @auth(level: PUBLIC) {
+  conversation_update(id: $id, data: {
+    title: $title
+    messageCount: $messageCount
+    adkSessionId: $adkSessionId
+  })
+}
+
+# Delete conversation (cascades to messages and tasks)
+mutation DeleteConversation($id: UUID!) @auth(level: PUBLIC) {
+  conversation_delete(id: $id)
+}
+
+# Create new message with token tracking
+mutation CreateMessage(
+  $conversationId: UUID!
+  $role: MessageRole!
+  $content: String!
+  $promptTokens: Int
+  $outputTokens: Int
+  $cachedTokens: Int
+  $totalTokens: Int
+  $taskId: String
+) @auth(level: PUBLIC) {
+  message_insert(data: {
+    conversation: { id: $conversationId }
+    role: $role
+    content: $content
+    promptTokens: $promptTokens
+    outputTokens: $outputTokens
+    cachedTokens: $cachedTokens
+    totalTokens: $totalTokens
+    taskId: $taskId
+  })
+}
+
+# Create new task
+mutation CreateTask(
+  $conversationId: UUID!
+  $userId: String!
+  $userMessage: String!
+) @auth(level: PUBLIC) {
+  task_insert(data: {
+    conversation: { id: $conversationId }
+    user: { id: $userId }
+    userMessage: $userMessage
+  })
+}
+
+# Update task status and result
+mutation UpdateTask(
+  $id: UUID!
+  $status: TaskStatus
+  $result: String
+  $error: String
+  $completedAt: Timestamp
+) @auth(level: PUBLIC) {
+  task_update(id: $id, data: {
+    status: $status
+    result: $result
+    error: $error
+    completedAt: $completedAt
+  })
+}
+
+# Upsert user preferences
+mutation UpsertPreferences($userId: String!, $language: String, $responseStyle: String)
+@auth(level: PUBLIC) {
+  userPreferences_upsert(data: {
+    user: { id: $userId }
+    language: $language
+    responseStyle: $responseStyle
+  })
+}
+
+# Increment message count on conversation
+mutation IncrementMessageCount($id: UUID!, $newCount: Int!) @auth(level: PUBLIC) {
+  conversation_update(id: $id, data: {
+    messageCount: $newCount
+  })
+}
+
+# Update conversation token aggregates
+mutation UpdateConversationTokens(
+  $id: UUID!
+  $totalPromptTokens: Int!
+  $totalOutputTokens: Int!
+  $totalCachedTokens: Int!
+) @auth(level: PUBLIC) {
+  conversation_update(id: $id, data: {
+    totalPromptTokens: $totalPromptTokens
+    totalOutputTokens: $totalOutputTokens
+    totalCachedTokens: $totalCachedTokens
+  })
+}
+
+# Update user total tokens (lifetime usage for billing/quotas)
+mutation UpdateUserTokens($userId: String!, $totalTokensUsed: Int!) @auth(level: PUBLIC) {
+  user_update(id: $userId, data: {
+    totalTokensUsed: $totalTokensUsed
+  })
+}

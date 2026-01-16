@@ -47,3 +47,44 @@ class CancelRequest(BaseModel):
     """Request to cancel an ongoing operation"""
     session_id: str = Field(..., description="Session ID")
     request_id: str = Field(..., description="Request ID to cancel")
+
+
+# ==================== Task API Requests ====================
+
+class CreateTaskRequest(BaseModel):
+    """Request to create a new task"""
+    session_id: str = Field(..., description="Session ID")
+    message: str = Field(..., description="User message/request")
+    project_context: Optional[str] = Field(default=None, description="Optional Revit project context")
+
+
+class SubmitToolResultRequest(BaseModel):
+    """Request to submit tool execution result"""
+    call_id: str = Field(..., description="Tool call ID")
+    result: str = Field(..., description="Tool execution result")
+    success: bool = Field(default=True, description="Whether execution succeeded")
+
+
+class ConfirmStepRequest(BaseModel):
+    """Request to confirm a gated step"""
+    step_id: str = Field(..., description="Step ID requiring confirmation")
+    confirmed: bool = Field(..., description="Whether user confirms the action")
+
+
+class WorkflowConfirmRequest(BaseModel):
+    """Request to confirm or cancel a workflow step"""
+    workflow_id: str = Field(..., description="Workflow ID from task response")
+    confirmed: bool = Field(..., description="True to proceed, False to cancel")
+
+
+# ==================== Conversations API Requests ====================
+
+class ResumeConversationRequest(BaseModel):
+    """Request to resume an existing conversation"""
+    project_context: Optional[str] = Field(default=None, description="Current Revit project context")
+    preferred_language: Optional[str] = Field(default="en", description="Preferred response language")
+
+
+class UpdateConversationRequest(BaseModel):
+    """Request to update conversation metadata"""
+    title: str = Field(..., description="New title for the conversation")

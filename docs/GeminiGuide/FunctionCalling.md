@@ -51,7 +51,7 @@ Get Weather Schedule Meeting Create Chart
 
     # Send request with function declarations
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents="Schedule a meeting with Bob and Alice for 03/14/2025 at 10:00 AM about the Q3 planning.",
         config=config,
     )
@@ -105,7 +105,7 @@ Get Weather Schedule Meeting Create Chart
 
     // Send request with function declarations
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       contents: 'Schedule a meeting with Bob and Alice for 03/27/2025 at 10:00 AM about the Q3 planning.',
       config: {
         tools: [{
@@ -128,7 +128,7 @@ Get Weather Schedule Meeting Create Chart
 
 ### REST
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" \
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       -X POST \
@@ -306,8 +306,8 @@ object will contain a function call suggestion.
 
     # Send request with function declarations
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=contents
+        model="gemini-3-flash-preview",
+        contents=contents,
         config=config,
     )
 
@@ -337,7 +337,7 @@ object will contain a function call suggestion.
 
     // Send request with function declarations
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       contents: contents,
       config: config
     });
@@ -406,7 +406,7 @@ incorporate this information into its final response to the user.
 
     client = genai.Client()
     final_response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         config=config,
         contents=contents,
     )
@@ -427,7 +427,7 @@ incorporate this information into its final response to the user.
 
     // Get the final response from the model
     const final_response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       contents: contents,
       config: config
     });
@@ -455,35 +455,53 @@ single function declaration can include the following parameters:
     - `enum` (array, optional): If the parameter values are from a fixed set, use "enum" to list the allowed values instead of just describing them in the description. This improves accuracy ("enum": \["daylight", "cool", "warm"\]).
   - `required` (array): An array of strings listing the parameter names that are mandatory for the function to operate.
 
-You can also construct FunctionDeclarations from Python functions directly using
+You can also construct `FunctionDeclarations` from Python functions directly using
 `types.FunctionDeclaration.from_callable(client=client, callable=your_function)`.
 
-## Function calling with thinking
+## Function calling with thinking models
 
-Enabling "[thinking](https://ai.google.dev/gemini-api/docs/thinking)" can improve function call
-performance by allowing the model to reason through a request before suggesting
-function calls. The Gemini API is stateless, the model's reasoning context will
-be lost between turns in a multi-turn conversation. To preserve this context,
-you can use thought signatures. A thought signature is an encrypted
-representation of the model's internal thought process that you pass back to
-the model on subsequent turns.
+Gemini 3 and 2.5 series models use an internal ["thinking"](https://ai.google.dev/gemini-api/docs/thinking) process to reason through requests. This
+significantly improves function calling performance,
+allowing the model to better determine when to call a function and which
+parameters to use. Because the Gemini API is stateless, models use
+[thought signatures](https://ai.google.dev/gemini-api/docs/thought-signatures) to maintain context
+across multi-turn conversations.
 
-The [standard pattern for multi-turn tool](https://ai.google.dev/gemini-api/docs/function-calling?example=weather#step-4)
-use is to append the model's complete previous response to the conversation
-history. The `content` object includes the `thought_signatures` automatically.
-If you follow this pattern **No code changes are required**.
+This section covers advanced management of thought signatures and is only
+necessary if you're manually constructing API requests (e.g., via REST) or
+manipulating conversation history.
 
-### Manually managing thought signatures
+**If you're using the [Google GenAI SDKs](https://ai.google.dev/gemini-api/docs/libraries) (our
+official libraries), you don't need to manage this process** . The SDKs
+automatically handle the necessary steps, as shown in the earlier
+[example](https://ai.google.dev/gemini-api/docs/function-calling#step-4).
 
-If you modify the conversation history manually---instead of sending the complete previous response and want to benefit from thinking you must correctly handle the `thought_signature` included in the model's turn.
+### Managing conversation history manually
+
+If you modify the conversation history manually, instead of sending the
+[complete previous response](https://ai.google.dev/gemini-api/docs/function-calling#step-4) you
+must correctly handle the `thought_signature` included in the model's turn.
 
 Follow these rules to ensure the model's context is preserved:
 
-- Always send the `thought_signature` back to the model inside its original `Part`.
+- Always send the `thought_signature` back to the model inside its original [`Part`](https://ai.google.dev/api#request-body-structure).
 - Don't merge a `Part` containing a signature with one that does not. This breaks the positional context of the thought.
 - Don't combine two `Parts` that both contain signatures, as the signature strings cannot be merged.
 
-### Inspecting Thought Signatures
+#### Gemini 3 thought signatures
+
+In Gemini 3, any [`Part`](https://ai.google.dev/api#request-body-structure) of a model response
+may contain a thought signature.
+While we generally recommend returning signatures from all `Part` types,
+passing back thought signatures is mandatory for function calling. Unless you
+are manipulating conversation history manually, the Google GenAI SDK will
+handle thought signatures automatically.
+
+If you are manipulating conversation history manually, refer to the
+[Thoughts Signatures](https://ai.google.dev/gemini-api/docs/thought-signatures) page for complete
+guidance and details on handling thought signatures for Gemini 3.
+
+### Inspecting thought signatures
 
 While not necessary for implementation, you can inspect the response to see the
 `thought_signature` for debugging or educational purposes.  
@@ -652,7 +670,7 @@ To learn more, you can read about
         ),
     )
 
-    chat = client.chats.create(model="gemini-2.5-flash", config=config)
+    chat = client.chats.create(model="gemini-3-flash-preview", config=config)
     response = chat.send_message("Turn this place into a party!")
 
     # Print out each of the function calls requested from this single call
@@ -685,7 +703,7 @@ To learn more, you can read about
 
     // Create a chat session
     const chat = ai.chats.create({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3-flash-preview',
         config: config
     });
     const response = await chat.sendMessage({message: 'Turn this place into a party!'});
@@ -759,7 +777,7 @@ the disco use case.
 
     # Make the request
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents="Do everything you need to this place into party!",
         config=config,
     )
@@ -813,7 +831,7 @@ by the model, and sends the results back to the model to complete the task.
 
     # Make the request
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents="If it's warmer than 20°C in London, set the thermostat to 20°C, otherwise set it to 18°C.",
         config=config,
     )
@@ -915,7 +933,7 @@ function calling using a manual execution loop.
     // Loop until the model has no more function calls to make
     while (true) {
       const result = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents,
         config: { tools },
       });
@@ -1022,9 +1040,12 @@ the.`function_calling_config`.
 
 - `AUTO (Default)`: The model decides whether to generate a natural language response or suggest a function call based on the prompt and context. This is the most flexible mode and recommended for most scenarios.
 - `ANY`: The model is constrained to always predict a function call and guarantees function schema adherence. If `allowed_function_names` is not specified, the model can choose from any of the provided function declarations. If `allowed_function_names` is provided as a list, the model can only choose from the functions in that list. Use this mode when you require a function call response to every prompt (if applicable).
-- `NONE`: The model is *prohibited* from making function calls. This is
-  equivalent to sending a request without any function declarations. Use this to
-  temporarily disable function calling without removing your tool definitions.
+- `NONE`: The model is *prohibited* from making function calls. This is equivalent to sending a request without any function declarations. Use this to temporarily disable function calling without removing your tool definitions.
+- `VALIDATED` (Preview): The model is constrained to predict either function
+  calls or natural language, and ensures function schema adherence. If
+  `allowed_function_names` is not provided, the model picks from all of the
+  available function declarations. If `allowed_function_names` is provided, the
+  model picks from the set of allowed functions.
 
 ### Python
 
@@ -1105,7 +1126,7 @@ entire docstring as the top-level function description.
 
     # Make the request
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents="What's the temperature in Boston?",
         config=config,
     )
@@ -1206,6 +1227,268 @@ function calling at the same time. Here's an example that enables two tools,
 
 Python developers can try this out in the [Live API Tool Use
 notebook](https://colab.research.google.com/github/google-gemini/cookbook/blob/main/quickstarts/Get_started_LiveAPI_tools.ipynb).
+
+## Multimodal function responses
+
+| **Note:** This feature is available for [Gemini 3](https://ai.google.dev/gemini-api/docs/gemini-3) series models.
+
+For Gemini 3 series models, you can include multimodal content in
+the function response parts that you send to the model. The model can process
+this multimodal content in its next turn to produce a more informed response.
+The following MIME types are supported for multimodal content in function
+responses:
+
+- **Images** : `image/png`, `image/jpeg`, `image/webp`
+- **Documents** : `application/pdf`, `text/plain`
+
+To include multimodal data in a function response, include it as one or more
+parts nested within the `functionResponse` part. Each multimodal part must
+contain `inlineData`. If you reference a multimodal part from
+within the structured `response` field, it must contain a unique `displayName`.
+
+You can also reference a multimodal part from within the structured `response`
+field of the `functionResponse` part by using the JSON reference format
+`{"$ref": "<displayName>"}`. The model substitutes the reference with the
+multimodal content when processing the response. Each `displayName` can only be
+referenced once in the structured `response` field.
+
+The following example shows a message containing a `functionResponse` for a
+function named `get_image` and a nested part containing image data with
+`displayName: "instrument.jpg"`. The `functionResponse`'s `response` field
+references this image part:  
+
+### Python
+
+    from google import genai
+    from google.genai import types
+
+    import requests
+
+    client = genai.Client()
+
+    # This is a manual, two turn multimodal function calling workflow:
+
+    # 1. Define the function tool
+    get_image_declaration = types.FunctionDeclaration(
+      name="get_image",
+      description="Retrieves the image file reference for a specific order item.",
+      parameters={
+          "type": "object",
+          "properties": {
+              "item_name": {
+                  "type": "string",
+                  "description": "The name or description of the item ordered (e.g., 'instrument')."
+              }
+          },
+          "required": ["item_name"],
+      },
+    )
+    tool_config = types.Tool(function_declarations=[get_image_declaration])
+
+    # 2. Send a message that triggers the tool
+    prompt = "Show me the instrument I ordered last month."
+    response_1 = client.models.generate_content(
+      model="gemini-3-flash-preview",
+      contents=[prompt],
+      config=types.GenerateContentConfig(
+          tools=[tool_config],
+      )
+    )
+
+    # 3. Handle the function call
+    function_call = response_1.function_calls[0]
+    requested_item = function_call.args["item_name"]
+    print(f"Model wants to call: {function_call.name}")
+
+    # Execute your tool (e.g., call an API)
+    # (This is a mock response for the example)
+    print(f"Calling external tool for: {requested_item}")
+
+    function_response_data = {
+      "image_ref": {"$ref": "instrument.jpg"},
+    }
+    image_path = "https://goo.gle/instrument-img"
+    image_bytes = requests.get(image_path).content
+    function_response_multimodal_data = types.FunctionResponsePart(
+      inline_data=types.FunctionResponseBlob(
+        mime_type="image/jpeg",
+        display_name="instrument.jpg",
+        data=image_bytes,
+      )
+    )
+
+    # 4. Send the tool's result back
+    # Append this turn's messages to history for a final response.
+    history = [
+      types.Content(role="user", parts=[types.Part(text=prompt)]),
+      response_1.candidates[0].content,
+      types.Content(
+        role="tool",
+        parts=[
+            types.Part.from_function_response(
+              name=function_call.name,
+              response=function_response_data,
+              parts=[function_response_multimodal_data]
+            )
+        ],
+      )
+    ]
+
+    response_2 = client.models.generate_content(
+      model="gemini-3-flash-preview",
+      contents=history,
+      config=types.GenerateContentConfig(
+          tools=[tool_config],
+          thinking_config=types.ThinkingConfig(include_thoughts=True)
+      ),
+    )
+
+    print(f"\nFinal model response: {response_2.text}")
+
+### JavaScript
+
+    import { GoogleGenAI, Type } from '@google/genai';
+
+    const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
+    // This is a manual, two turn multimodal function calling workflow:
+    // 1. Define the function tool
+    const getImageDeclaration = {
+      name: 'get_image',
+      description: 'Retrieves the image file reference for a specific order item.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          item_name: {
+            type: Type.STRING,
+            description: "The name or description of the item ordered (e.g., 'instrument').",
+          },
+        },
+        required: ['item_name'],
+      },
+    };
+
+    const toolConfig = {
+      functionDeclarations: [getImageDeclaration],
+    };
+
+    // 2. Send a message that triggers the tool
+    const prompt = 'Show me the instrument I ordered last month.';
+    const response1 = await client.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: prompt,
+      config: {
+        tools: [toolConfig],
+      },
+    });
+
+    // 3. Handle the function call
+    const functionCall = response1.functionCalls[0];
+    const requestedItem = functionCall.args.item_name;
+    console.log(`Model wants to call: ${functionCall.name}`);
+
+    // Execute your tool (e.g., call an API)
+    // (This is a mock response for the example)
+    console.log(`Calling external tool for: ${requestedItem}`);
+
+    const functionResponseData = {
+      image_ref: { $ref: 'instrument.jpg' },
+    };
+
+    const imageUrl = "https://goo.gle/instrument-img";
+    const response = await fetch(imageUrl);
+    const imageArrayBuffer = await response.arrayBuffer();
+    const base64ImageData = Buffer.from(imageArrayBuffer).toString('base64');
+
+    const functionResponseMultimodalData = {
+      inlineData: {
+        mimeType: 'image/jpeg',
+        displayName: 'instrument.jpg',
+        data: base64ImageData,
+      },
+    };
+
+    // 4. Send the tool's result back
+    // Append this turn's messages to history for a final response.
+    const history = [
+      { role: 'user', parts: [{ text: prompt }] },
+      response1.candidates[0].content,
+      {
+        role: 'tool',
+        parts: [
+          {
+            functionResponse: {
+              name: functionCall.name,
+              response: functionResponseData,
+              parts: [functionResponseMultimodalData],
+            },
+          },
+        ],
+      },
+    ];
+
+    const response2 = await client.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: history,
+      config: {
+        tools: [toolConfig],
+        thinkingConfig: { includeThoughts: true },
+      },
+    });
+
+    console.log(`\nFinal model response: ${response2.text}`);
+
+### REST
+
+    IMG_URL="https://goo.gle/instrument-img"
+
+    MIME_TYPE=$(curl -sIL "$IMG_URL" | grep -i '^content-type:' | awk -F ': ' '{print $2}' | sed 's/\r$//' | head -n 1)
+    if [[ -z "$MIME_TYPE" || ! "$MIME_TYPE" == image/* ]]; then
+      MIME_TYPE="image/jpeg"
+    fi
+
+    # Check for macOS
+    if [[ "$(uname)" == "Darwin" ]]; then
+      IMAGE_B64=$(curl -sL "$IMG_URL" | base64 -b 0)
+    elif [[ "$(base64 --version 2>&1)" = *"FreeBSD"* ]]; then
+      IMAGE_B64=$(curl -sL "$IMG_URL" | base64)
+    else
+      IMAGE_B64=$(curl -sL "$IMG_URL" | base64 -w0)
+    fi
+
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      -X POST \
+      -d '{
+        "contents": [
+          ...,
+          {
+            "role": "user",
+            "parts": [
+            {
+                "functionResponse": {
+                  "name": "get_image",
+                  "response": {
+                    "image_ref": {
+                      "$ref": "instrument.jpg"
+                    }
+                  },
+                  "parts": [
+                    {
+                      "inlineData": {
+                        "displayName": "instrument.jpg",
+                        "mimeType":"'"$MIME_TYPE"'",
+                        "data": "'"$IMAGE_B64"'"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }'
 
 ## Model context protocol (MCP)
 
@@ -1345,13 +1628,15 @@ This section lists models and their function calling capabilities. Experimental
 models are not included. You can find a comprehensive capabilities overview on
 the [model overview](https://ai.google.dev/gemini-api/docs/models) page.
 
-|         Model         | Function Calling | Parallel Function Calling | Compositional Function Calling |
-|-----------------------|------------------|---------------------------|--------------------------------|
-| Gemini 2.5 Pro        | ✔️               | ✔️                        | ✔️                             |
-| Gemini 2.5 Flash      | ✔️               | ✔️                        | ✔️                             |
-| Gemini 2.5 Flash-Lite | ✔️               | ✔️                        | ✔️                             |
-| Gemini 2.0 Flash      | ✔️               | ✔️                        | ✔️                             |
-| Gemini 2.0 Flash-Lite | X                | X                         | X                              |
+| Model | Function Calling | Parallel Function Calling | Compositional Function Calling |
+|---|---|---|---|
+| Gemini 3 Pro | ✔️ | ✔️ | ✔️ |
+| Gemini 3 Flash | ✔️ | ✔️ | ✔️ |
+| Gemini 2.5 Pro | ✔️ | ✔️ | ✔️ |
+| Gemini 2.5 Flash | ✔️ | ✔️ | ✔️ |
+| Gemini 2.5 Flash-Lite | ✔️ | ✔️ | ✔️ |
+| Gemini 2.0 Flash | ✔️ | ✔️ | ✔️ |
+| Gemini 2.0 Flash-Lite | X | X | X |
 
 ## Best practices
 
@@ -1363,11 +1648,31 @@ the [model overview](https://ai.google.dev/gemini-api/docs/models) page.
   - Provide context: Tell the model its role (e.g., "You are a helpful weather assistant.").
   - Give instructions: Specify how and when to use functions (e.g., "Don't guess dates; always use a future date for forecasts.").
   - Encourage clarification: Instruct the model to ask clarifying questions if needed.
-- **Temperature:** Use a low temperature (e.g., 0) for more deterministic and reliable function calls.
-- **Validation:** If a function call has significant consequences (e.g., placing an order), validate the call with the user before executing it.
-- **Error Handling**: Implement robust error handling in your functions to gracefully handle unexpected inputs or API failures. Return informative error messages that the model can use to generate helpful responses to the user.
-- **Security:** Be mindful of security when calling external APIs. Use appropriate authentication and authorization mechanisms. Avoid exposing sensitive data in function calls.
-- **Token Limits:** Function descriptions and parameters count towards your input token limit. If you're hitting token limits, consider limiting the number of functions or the length of the descriptions, break down complex tasks into smaller, more focused function sets.
+  - See [Agentic workflows](https://ai.google.dev/gemini-api/docs/prompting-strategies#agentic-workflows) for further strategies on designing these prompts. Here is an example of a tested [system instruction](https://ai.google.dev/gemini-api/docs/prompting-strategies#agentic-si-template).
+- **Temperature:** Use a low temperature (e.g., 0) for more deterministic and
+  reliable function calls.
+
+  | When using Gemini 3 models, we strongly recommend keeping the `temperature` at its default value of 1.0. Changing the temperature (setting it below 1.0) may lead to unexpected behavior, such as looping or degraded performance, particularly in complex mathematical or reasoning tasks.
+- **Validation:** If a function call has significant consequences (e.g.,
+  placing an order), validate the call with the user before executing it.
+
+- **Check Finish Reason:** Always check the [`finishReason`](https://ai.google.dev/api/generate-content#FinishReason)
+  in the model's response to handle cases where the model failed to generate a
+  valid function call.
+
+- **Error Handling**: Implement robust error handling in your functions to
+  gracefully handle unexpected inputs or API failures. Return informative
+  error messages that the model can use to generate helpful responses to the
+  user.
+
+- **Security:** Be mindful of security when calling external APIs. Use
+  appropriate authentication and authorization mechanisms. Avoid exposing
+  sensitive data in function calls.
+
+- **Token Limits:** Function descriptions and parameters count towards your
+  input token limit. If you're hitting token limits, consider limiting the
+  number of functions or the length of the descriptions, break down complex
+  tasks into smaller, more focused function sets.
 
 ## Notes and limitations
 

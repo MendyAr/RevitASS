@@ -38,6 +38,9 @@ class Session:
     last_activity: datetime = field(default_factory=datetime.utcnow)
     pending_request_id: Optional[str] = None
     is_cancelled: bool = False
+    # Database persistence fields
+    device_id: Optional[str] = None  # Firebase user ID for DB persistence
+    conversation_id: Optional[str] = None  # Firestore conversation ID
 
 
 class SessionManager:
@@ -84,8 +87,14 @@ class SessionManager:
         if expired:
             logger.info(f"Cleaned up {len(expired)} expired sessions")
 
-    def create_session(self, project_context: str, language: str) -> Session:
-        """Create a new session"""
+    def create_session(
+        self,
+        project_context: str,
+        language: str,
+        device_id: Optional[str] = None,
+        conversation_id: Optional[str] = None
+    ) -> Session:
+        """Create a new session, optionally linked to a device and conversation."""
         # Enforce max sessions with LRU eviction
         if len(self._sessions) >= self._max_sessions:
             self._cleanup_expired()
@@ -98,7 +107,9 @@ class SessionManager:
         session = Session(
             session_id=str(uuid4()),
             project_context=project_context,
-            preferred_language=language
+            preferred_language=language,
+            device_id=device_id,
+            conversation_id=conversation_id
         )
         self._sessions[session.session_id] = session
         logger.info(f"Created session {session.session_id}")

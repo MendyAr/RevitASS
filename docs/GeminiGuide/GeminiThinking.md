@@ -1,22 +1,12 @@
 <br />
 
-The [Gemini 2.5 series models](https://ai.google.dev/gemini-api/docs/models) use an internal
+The [Gemini 3 and 2.5 series models](https://ai.google.dev/gemini-api/docs/models) use an internal
 "thinking process" that significantly improves their reasoning and multi-step
 planning abilities, making them highly effective for complex tasks such as
 coding, advanced mathematics, and data analysis.
 
 This guide shows you how to work with Gemini's thinking capabilities using the
 Gemini API.
-
-## Before you begin
-
-Ensure you use a supported 2.5 series model for thinking.
-You might find it beneficial to explore these models in AI Studio
-before diving into the API:
-
-- [Try Gemini 2.5 Flash in AI Studio](https://aistudio.google.com/prompts/new_chat?model=gemini-2.5-flash)
-- [Try Gemini 2.5 Pro in AI Studio](https://aistudio.google.com/prompts/new_chat?model=gemini-2.5-pro)
-- [Try Gemini 2.5 Flash-Lite in AI Studio](https://aistudio.google.com/prompts/new_chat?model=gemini-2.5-flash-lite)
 
 ## Generating content with thinking
 
@@ -32,7 +22,7 @@ demonstrated in the following [text generation](https://ai.google.dev/gemini-api
     client = genai.Client()
     prompt = "Explain the concept of Occam's Razor and provide a simple, everyday example."
     response = client.models.generate_content(
-        model="gemini-2.5-pro",
+        model="gemini-3-flash-preview",
         contents=prompt
     )
 
@@ -48,7 +38,7 @@ demonstrated in the following [text generation](https://ai.google.dev/gemini-api
       const prompt = "Explain the concept of Occam's Razor and provide a simple, everyday example.";
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-pro",
+        model: "gemini-3-flash-preview",
         contents: prompt,
       });
 
@@ -77,7 +67,7 @@ demonstrated in the following [text generation](https://ai.google.dev/gemini-api
       }
 
       prompt := "Explain the concept of Occam's Razor and provide a simple, everyday example."
-      model := "gemini-2.5-pro"
+      model := "gemini-3-flash-preview"
 
       resp, _ := client.Models.GenerateContent(ctx, model, genai.Text(prompt), nil)
 
@@ -86,7 +76,7 @@ demonstrated in the following [text generation](https://ai.google.dev/gemini-api
 
 ### REST
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent" \
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
      -H "x-goog-api-key: $GEMINI_API_KEY" \
      -H 'Content-Type: application/json' \
      -X POST \
@@ -103,143 +93,11 @@ demonstrated in the following [text generation](https://ai.google.dev/gemini-api
      }'
      ```
 
-## Thinking budgets
-
-The `thinkingBudget` parameter guides the model on the number of
-thinking tokens to use when generating a response. A higher token count
-generally allows for more detailed reasoning, which can be beneficial for
-tackling more [complex tasks](https://ai.google.dev/gemini-api/docs/thinking#tasks). If latency is more important, use a lower
-budget or disable thinking by setting `thinkingBudget` to 0.
-Setting the `thinkingBudget` to -1 turns
-on **dynamic thinking**, meaning the model will adjust the budget based on the
-complexity of the request.
-
-The `thinkingBudget` is only [supported](https://ai.google.dev/gemini-api/docs/thinking#supported-models) in Gemini
-2.5 Flash, 2.5 Pro, and 2.5 Flash-Lite. Depending on the prompt, the model might
-overflow or underflow the token budget.
-
-The following are `thinkingBudget` configuration details for each model type.
-
-|                       Model                       |        Default setting (Thinking budget is not set)        |      Range       |       Disable thinking       | Turn on dynamic thinking |
-|---------------------------------------------------|------------------------------------------------------------|------------------|------------------------------|--------------------------|
-| **2.5 Pro**                                       | Dynamic thinking: Model decides when and how much to think | `128` to `32768` | N/A: Cannot disable thinking | `thinkingBudget = -1`    |
-| **2.5 Flash**                                     | Dynamic thinking: Model decides when and how much to think | `0` to `24576`   | `thinkingBudget = 0`         | `thinkingBudget = -1`    |
-| **2.5 Flash Preview**                             | Dynamic thinking: Model decides when and how much to think | `0` to `24576`   | `thinkingBudget = 0`         | `thinkingBudget = -1`    |
-| **2.5 Flash Lite**                                | Model does not think                                       | `512` to `24576` | `thinkingBudget = 0`         | `thinkingBudget = -1`    |
-| **2.5 Flash Lite Preview**                        | Model does not think                                       | `512` to `24576` | `thinkingBudget = 0`         | `thinkingBudget = -1`    |
-| **Robotics-ER 1.5 Preview**                       | Dynamic thinking: Model decides when and how much to think | `0` to `24576`   | `thinkingBudget = 0`         | `thinkingBudget = -1`    |
-| **2.5 Flash Live Native Audio Preview (09-2025)** | Dynamic thinking: Model decides when and how much to think | `0` to `24576`   | `thinkingBudget = 0`         | `thinkingBudget = -1`    |
-
-### Python
-
-    from google import genai
-    from google.genai import types
-
-    client = genai.Client()
-
-    response = client.models.generate_content(
-        model="gemini-2.5-pro",
-        contents="Provide a list of 3 famous physicists and their key contributions",
-        config=types.GenerateContentConfig(
-            thinking_config=types.ThinkingConfig(thinking_budget=1024)
-            # Turn off thinking:
-            # thinking_config=types.ThinkingConfig(thinking_budget=0)
-            # Turn on dynamic thinking:
-            # thinking_config=types.ThinkingConfig(thinking_budget=-1)
-        ),
-    )
-
-    print(response.text)
-
-### JavaScript
-
-    import { GoogleGenAI } from "@google/genai";
-
-    const ai = new GoogleGenAI({});
-
-    async function main() {
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-pro",
-        contents: "Provide a list of 3 famous physicists and their key contributions",
-        config: {
-          thinkingConfig: {
-            thinkingBudget: 1024,
-            // Turn off thinking:
-            // thinkingBudget: 0
-            // Turn on dynamic thinking:
-            // thinkingBudget: -1
-          },
-        },
-      });
-
-      console.log(response.text);
-    }
-
-    main();
-
-### Go
-
-    package main
-
-    import (
-      "context"
-      "fmt"
-      "google.golang.org/genai"
-      "os"
-    )
-
-    func main() {
-      ctx := context.Background()
-      client, err := genai.NewClient(ctx, nil)
-      if err != nil {
-          log.Fatal(err)
-      }
-
-      thinkingBudgetVal := int32(1024)
-
-      contents := genai.Text("Provide a list of 3 famous physicists and their key contributions")
-      model := "gemini-2.5-pro"
-      resp, _ := client.Models.GenerateContent(ctx, model, contents, &genai.GenerateContentConfig{
-        ThinkingConfig: &genai.ThinkingConfig{
-          ThinkingBudget: &thinkingBudgetVal,
-          // Turn off thinking:
-          // ThinkingBudget: int32(0),
-          // Turn on dynamic thinking:
-          // ThinkingBudget: int32(-1),
-        },
-      })
-
-    fmt.Println(resp.Text())
-    }
-
-### REST
-
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent" \
-    -H "x-goog-api-key: $GEMINI_API_KEY" \
-    -H 'Content-Type: application/json' \
-    -X POST \
-    -d '{
-      "contents": [
-        {
-          "parts": [
-            {
-              "text": "Provide a list of 3 famous physicists and their key contributions"
-            }
-          ]
-        }
-      ],
-      "generationConfig": {
-        "thinkingConfig": {
-              "thinkingBudget": 1024
-        }
-      }
-    }'
-
 ## Thought summaries
 
-Thought summaries are synthesized versions of the model's raw thoughts and offer
+Thought summaries are summarized versions of the model's raw thoughts and offer
 insights into the model's internal reasoning process. Note that
-thinking budgets apply to the model's raw thoughts and not to thought
+thinking levels and budgets apply to the model's raw thoughts and not to thought
 summaries.
 
 You can enable thought summaries by setting `includeThoughts` to `true` in your
@@ -258,7 +116,7 @@ response:
     client = genai.Client()
     prompt = "What is the sum of the first 50 prime numbers?"
     response = client.models.generate_content(
-      model="gemini-2.5-pro",
+      model="gemini-3-flash-preview",
       contents=prompt,
       config=types.GenerateContentConfig(
         thinking_config=types.ThinkingConfig(
@@ -287,7 +145,7 @@ response:
 
     async function main() {
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-pro",
+        model: "gemini-3-flash-preview",
         contents: "What is the sum of the first 50 prime numbers?",
         config: {
           thinkingConfig: {
@@ -332,7 +190,7 @@ response:
       }
 
       contents := genai.Text("What is the sum of the first 50 prime numbers?")
-      model := "gemini-2.5-pro"
+      model := "gemini-3-flash-preview"
       resp, _ := client.Models.GenerateContent(ctx, model, contents, &genai.GenerateContentConfig{
         ThinkingConfig: &genai.ThinkingConfig{
           IncludeThoughts: true,
@@ -376,7 +234,7 @@ incremental summaries during generation:
     answer = ""
 
     for chunk in client.models.generate_content_stream(
-        model="gemini-2.5-pro",
+        model="gemini-3-flash-preview",
         contents=prompt,
         config=types.GenerateContentConfig(
           thinking_config=types.ThinkingConfig(
@@ -415,7 +273,7 @@ incremental summaries during generation:
 
     async function main() {
       const response = await ai.models.generateContentStream({
-        model: "gemini-2.5-pro",
+        model: "gemini-3-flash-preview",
         contents: prompt,
         config: {
           thinkingConfig: {
@@ -477,7 +335,7 @@ incremental summaries during generation:
       }
 
       contents := genai.Text(prompt)
-      model := "gemini-2.5-pro"
+      model := "gemini-3-flash-preview"
 
       resp := client.Models.GenerateContentStream(ctx, model, contents, &genai.GenerateContentConfig{
         ThinkingConfig: &genai.ThinkingConfig{
@@ -500,33 +358,296 @@ incremental summaries during generation:
       }
     }
 
+## Controlling thinking
+
+Gemini models engage in dynamic thinking by default, automatically adjusting the
+amount of reasoning effort based on the complexity of the user's request.
+However, if you have specific latency constraints or require the model to engage
+in deeper reasoning than usual, you can optionally use parameters to control
+thinking behavior.
+
+### Thinking levels (Gemini 3)
+
+The `thinkingLevel` parameter, recommended for Gemini 3 models and onwards,
+lets you control reasoning behavior.
+You can set thinking level to `"low"` or `"high"` for Gemini 3 Pro, and
+`"minimal"`, `"low"`, `"medium"`, and `"high"` for Gemini 3 Flash.
+
+**Gemini 3 Pro and Flash thinking levels:**
+
+- `low`: Minimizes latency and cost. Best for simple instruction following, chat, or high-throughput applications
+- `high` (Default, dynamic): Maximizes reasoning depth. The model may take significantly longer to reach a first token, but the output will be more carefully reasoned.
+
+**Gemini 3 Flash thinking levels**
+
+In addition to the levels above, Gemini 3 Flash also supports the following
+thinking levels that are not currently supported by Gemini 3 Pro:
+
+- `medium`: Balanced thinking for most tasks.
+- `minimal`: Matches the "no thinking" setting for most queries. The model may
+  think very minimally for complex coding tasks. Minimizes latency for chat or
+  high throughput applications.
+
+  | **Note:** `minimal` does not guarantee that thinking is off.
+
+### Python
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client()
+
+    response = client.models.generate_content(
+        model="gemini-3-flash-preview",
+        contents="Provide a list of 3 famous physicists and their key contributions",
+        config=types.GenerateContentConfig(
+            thinking_config=types.ThinkingConfig(thinking_level="low")
+        ),
+    )
+
+    print(response.text)
+
+### JavaScript
+
+    import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+
+    const ai = new GoogleGenAI({});
+
+    async function main() {
+      const response = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
+        contents: "Provide a list of 3 famous physicists and their key contributions",
+        config: {
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.LOW,
+          },
+        },
+      });
+
+      console.log(response.text);
+    }
+
+    main();
+
+### Go
+
+    package main
+
+    import (
+      "context"
+      "fmt"
+      "google.golang.org/genai"
+      "os"
+    )
+
+    func main() {
+      ctx := context.Background()
+      client, err := genai.NewClient(ctx, nil)
+      if err != nil {
+          log.Fatal(err)
+      }
+
+      thinkingLevelVal := "low"
+
+      contents := genai.Text("Provide a list of 3 famous physicists and their key contributions")
+      model := "gemini-3-flash-preview"
+      resp, _ := client.Models.GenerateContent(ctx, model, contents, &genai.GenerateContentConfig{
+        ThinkingConfig: &genai.ThinkingConfig{
+          ThinkingLevel: &thinkingLevelVal,
+        },
+      })
+
+    fmt.Println(resp.Text())
+    }
+
+### REST
+
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
+    -H "x-goog-api-key: $GEMINI_API_KEY" \
+    -H 'Content-Type: application/json' \
+    -X POST \
+    -d '{
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Provide a list of 3 famous physicists and their key contributions"
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "thinkingConfig": {
+              "thinkingLevel": "low"
+        }
+      }
+    }'
+
+You cannot disable thinking for Gemini 3 Pro. Gemini 3 Flash also does not
+support full thinking-off, but the `minimal`
+setting means the model likely will not think (though it still potentially can).
+If you don't specify a thinking level, Gemini will use the Gemini 3 models'
+default dynamic thinking level, `"high"`.
+
+Gemini 2.5 series models don't support `thinkingLevel`; use `thinkingBudget`
+instead.
+
+### Thinking budgets
+
+The `thinkingBudget` parameter, introduced with the Gemini 2.5 series, guides
+the model on the specific number of thinking tokens to use for reasoning.
+| **Note:** Use the `thinkingLevel` parameter with Gemini 3 models. While `thinkingBudget` is accepted for backwards compatibility, using it with Gemini 3 Pro may result in suboptimal performance.
+
+The following are `thinkingBudget` configuration details for each model type.
+You can disable thinking by setting `thinkingBudget` to 0.
+Setting the `thinkingBudget` to -1 turns
+on **dynamic thinking**, meaning the model will adjust the budget based on the
+complexity of the request.
+
+| Model | Default setting (Thinking budget is not set) | Range | Disable thinking | Turn on dynamic thinking |
+|---|---|---|---|---|
+| **2.5 Pro** | Dynamic thinking | `128` to `32768` | N/A: Cannot disable thinking | `thinkingBudget = -1` (Default) |
+| **2.5 Flash** | Dynamic thinking | `0` to `24576` | `thinkingBudget = 0` | `thinkingBudget = -1` (Default) |
+| **2.5 Flash Preview** | Dynamic thinking | `0` to `24576` | `thinkingBudget = 0` | `thinkingBudget = -1` (Default) |
+| **2.5 Flash Lite** | Model does not think | `512` to `24576` | `thinkingBudget = 0` | `thinkingBudget = -1` |
+| **2.5 Flash Lite Preview** | Model does not think | `512` to `24576` | `thinkingBudget = 0` | `thinkingBudget = -1` |
+| **Robotics-ER 1.5 Preview** | Dynamic thinking | `0` to `24576` | `thinkingBudget = 0` | `thinkingBudget = -1` (Default) |
+| **2.5 Flash Live Native Audio Preview (09-2025)** | Dynamic thinking | `0` to `24576` | `thinkingBudget = 0` | `thinkingBudget = -1` (Default) |
+
+### Python
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client()
+
+    response = client.models.generate_content(
+        model="gemini-3-flash-preview",
+        contents="Provide a list of 3 famous physicists and their key contributions",
+        config=types.GenerateContentConfig(
+            thinking_config=types.ThinkingConfig(thinking_budget=1024)
+            # Turn off thinking:
+            # thinking_config=types.ThinkingConfig(thinking_budget=0)
+            # Turn on dynamic thinking:
+            # thinking_config=types.ThinkingConfig(thinking_budget=-1)
+        ),
+    )
+
+    print(response.text)
+
+### JavaScript
+
+    import { GoogleGenAI } from "@google/genai";
+
+    const ai = new GoogleGenAI({});
+
+    async function main() {
+      const response = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
+        contents: "Provide a list of 3 famous physicists and their key contributions",
+        config: {
+          thinkingConfig: {
+            thinkingBudget: 1024,
+            // Turn off thinking:
+            // thinkingBudget: 0
+            // Turn on dynamic thinking:
+            // thinkingBudget: -1
+          },
+        },
+      });
+
+      console.log(response.text);
+    }
+
+    main();
+
+### Go
+
+    package main
+
+    import (
+      "context"
+      "fmt"
+      "google.golang.org/genai"
+      "os"
+    )
+
+    func main() {
+      ctx := context.Background()
+      client, err := genai.NewClient(ctx, nil)
+      if err != nil {
+          log.Fatal(err)
+      }
+
+      thinkingBudgetVal := int32(1024)
+
+      contents := genai.Text("Provide a list of 3 famous physicists and their key contributions")
+      model := "gemini-3-flash-preview"
+      resp, _ := client.Models.GenerateContent(ctx, model, contents, &genai.GenerateContentConfig{
+        ThinkingConfig: &genai.ThinkingConfig{
+          ThinkingBudget: &thinkingBudgetVal,
+          // Turn off thinking:
+          // ThinkingBudget: int32(0),
+          // Turn on dynamic thinking:
+          // ThinkingBudget: int32(-1),
+        },
+      })
+
+    fmt.Println(resp.Text())
+    }
+
+### REST
+
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
+    -H "x-goog-api-key: $GEMINI_API_KEY" \
+    -H 'Content-Type: application/json' \
+    -X POST \
+    -d '{
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Provide a list of 3 famous physicists and their key contributions"
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "thinkingConfig": {
+              "thinkingBudget": 1024
+        }
+      }
+    }'
+
+Depending on the prompt, the model might overflow or underflow the token budget.
+
 ## Thought signatures
 
-Because standard Gemini API text and content generation calls are stateless,
-when using thinking in multi-turn interactions (such as chat), the model doesn't
-have access to thought context from previous turns.
+The Gemini API is stateless, so the model treats every API request independently
+and doesn't have access to thought context from previous turns in multi-turn
+interactions.
 
-You can maintain thought context using thought signatures, which are encrypted
-representations of the model's internal thought process. The model returns
-thought signatures in the response object when thinking and
-[function calling](https://ai.google.dev/gemini-api/docs/function-calling#thinking)
-are enabled. To ensure the model maintains context across multiple turns of a
-conversation, you must provide the thought signatures back to the model in the
-subsequent requests.
+In order to enable maintaining thought context across multi-turn interactions,
+Gemini returns thought signatures, which are encrypted representations of the
+model's internal thought process.
 
-You will receive thought signatures when:
+- **Gemini 2.5 models** return thought signatures when thinking is enabled and the request includes [function calling](https://ai.google.dev/gemini-api/docs/function-calling#thinking), specifically [function declarations](https://ai.google.dev/gemini-api/docs/function-calling#step-2).
+- **Gemini 3 models** may return thought signatures for all types of [parts](https://ai.google.dev/api/caching#Part).
+  We recommend you always pass all signatures back as received, but it's
+  *required* for function calling signatures. Read the
+  [Thought Signatures](https://ai.google.dev/gemini-api/docs/thought-signatures) page to
+  learn more.
 
-- Thinking is enabled and thoughts are generated.
-- The request includes [function declarations](https://ai.google.dev/gemini-api/docs/function-calling#step-2).
+  | **Note:** Circulation of thought signatures is required even when set to `minimal` for Gemini Flash 3.
 
-| **Note:** Thought signatures are only available when you're using function calling, specifically, your request must include [function declarations](https://ai.google.dev/gemini-api/docs/function-calling#step-2).
-
-You can find an example of thinking with function calls on the
-[Function calling](https://ai.google.dev/gemini-api/docs/function-calling#thinking) page.
+The [Google GenAI SDK](https://ai.google.dev/gemini-api/docs/libraries) automatically handles the
+return of thought signatures for you. You only need to
+[manage thought signatures manually](https://ai.google.dev/gemini-api/docs/function-calling#thought-signatures)
+if you're modifying conversation history or using the REST API.
 
 Other usage limitations to consider with function calling include:
 
-- Signatures are returned from the model within other parts in the response, for example function calling or text parts. Return the entire response with all parts back to the model in subsequent turns.
+- Signatures are returned from the model within other parts in the response, for example function calling or text parts. [Return the entire response](https://ai.google.dev/gemini-api/docs/function-calling#step-4) with all parts back to the model in subsequent turns.
 - Don't concatenate parts with signatures together.
 - Don't merge one part with a signature with another part without a signature.
 
@@ -569,12 +690,6 @@ output from the API.
 You can learn more about tokens in the [Token counting](https://ai.google.dev/gemini-api/docs/tokens)
 guide.
 
-## Supported models
-
-Thinking features are supported on all the 2.5 series models.
-You can find all model capabilities on the
-[model overview](https://ai.google.dev/gemini-api/docs/models) page.
-
 ## Best practices
 
 This section includes some guidance for using thinking models efficiently.
@@ -604,48 +719,20 @@ As always, following our [prompting guidance and best practices](https://ai.goog
   - Solve problem 1 in AIME 2025: Find the sum of all integer bases b \> 9 for which 17~b~ is a divisor of 97~b~.
   - Write Python code for a web application that visualizes real-time stock market data, including user authentication. Make it as efficient as possible.
 
-## Thinking with tools and capabilities
+## Supported models, tools, and capabilities
+
+Thinking features are supported on all 3 and 2.5 series models.
+You can find all model capabilities on the
+[model overview](https://ai.google.dev/gemini-api/docs/models) page.
 
 Thinking models work with all of Gemini's tools and capabilities. This allows
-the models to interact with external systems, execute code,
-or access real-time information, incorporating the results into their reasoning
-and final response.
-
-- The [search tool](https://ai.google.dev/gemini-api/docs/grounding) allows the model to query
-  Google Search to find up-to-date information or information beyond
-  its training data. This is useful for questions about recent events or
-  highly specific topics.
-
-- The [code execution tool](https://ai.google.dev/gemini-api/docs/code-execution) enables the model
-  to generate and run Python code to perform calculations, manipulate data,
-  or solve problems that are best handled algorithmically. The model receives
-  the code's output and can use it in its response.
-
-- With [structured output](https://ai.google.dev/gemini-api/docs/structured-output), you can
-  constrain Gemini to respond with JSON. This is particularly useful for
-  integrating the model's output into applications.
-
-- [Function calling](https://ai.google.dev/gemini-api/docs/function-calling) connects the thinking
-  model to external tools and APIs, so it can reason about when to call the right
-  function and what parameters to provide.
-
-- [URL Context](https://ai.google.dev/gemini-api/docs/url-context) provides the model with URLs as
-  additional context for your prompt. The model can then retrieve content from
-  the URLs and use that content to inform and shape its response.
+the models to interact with external systems, execute code, or access real-time
+information, incorporating the results into their reasoning and final response.
 
 You can try examples of using tools with thinking models in the
 [Thinking cookbook](https://colab.sandbox.google.com/github/google-gemini/cookbook/blob/main/quickstarts/Get_started_thinking.ipynb).
 
 ## What's next?
 
-- To work through more in depth examples, like:
+- Thinking coverage is available in our [OpenAI Compatibility](https://ai.google.dev/gemini-api/docs/openai#thinking) guide.
 
-  - Using tools with thinking
-  - Streaming with thinking
-  - Adjusting the thinking budget for different results
-
-  and more, try our [Thinking cookbook](https://colab.sandbox.google.com/github/google-gemini/cookbook/blob/main/quickstarts/Get_started_thinking.ipynb).
-- Thinking coverage is now available in our [OpenAI Compatibility](https://ai.google.dev/gemini-api/docs/openai#thinking) guide.
-
-- For more info about Gemini 2.5 Pro, Gemini Flash 2.5, and Gemini 2.5
-  Flash-Lite, visit the [model page](https://ai.google.dev/gemini-api/docs/models).

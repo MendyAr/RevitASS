@@ -41,7 +41,26 @@ def setup_exception_handlers(app: FastAPI):
 
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception):
-        logger.error(f"Unhandled exception: {exc}", exc_info=True)
+        # Log full traceback for debugging
+        logger.error(
+            f"Unhandled exception on {request.method} {request.url.path}: {exc}",
+            exc_info=True
+        )
+        
+        # Import settings here to avoid circular imports
+        from ..config import settings
+        
+        # In DEBUG mode, expose actual error details for troubleshooting
+        if settings.LOG_LEVEL == "DEBUG":
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "detail": str(exc),
+                    "type": type(exc).__name__,
+                    "path": str(request.url.path)
+                }
+            )
+        
         return JSONResponse(
             status_code=500,
             content={"detail": "Internal server error"}

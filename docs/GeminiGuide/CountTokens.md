@@ -1,23 +1,18 @@
-Python JavaScript Go
-
 <br />
 
-Gemini and other generative AI models process input and output at a granularity
-called a *token*.
+Gemini and other generative AI models process input and output at a granularity called a*token*.
+
+**For Gemini models, a token is equivalent to about 4 characters. 100 tokens is equal to about 60-80 English words.**
 
 ## About tokens
 
-Tokens can be single characters like `z` or whole words like `cat`. Long words
-are broken up into several tokens. The set of all tokens used by the model is
-called the vocabulary, and the process of splitting text into tokens is called
-*tokenization*.
+Tokens can be single characters like`z`or whole words like`cat`. Long words are broken up into several tokens. The set of all tokens used by the model is called the vocabulary, and the process of splitting text into tokens is called*tokenization*.
 
-For Gemini models, a token is equivalent to about 4 characters.
-100 tokens is equal to about 60-80 English words.
+When billing is enabled, the[cost of a call to the Gemini API](https://ai.google.dev/pricing)is determined in part by the number of input and output tokens, so knowing how to count tokens can be helpful.
 
-When billing is enabled, the [cost of a call to the Gemini API](https://ai.google.dev/pricing) is
-determined in part by the number of input and output tokens, so knowing how to
-count tokens can be helpful.
+<br />
+
+PythonJavaScriptGo
 
 ## Try out counting tokens in a Colab
 
@@ -28,15 +23,9 @@ You can try out counting tokens by using a Colab.
 
 ## Context windows
 
-The models available through the Gemini API have context windows that are
-measured in tokens. The context window defines how much input you can provide
-and how much output the model can generate. You can determine the size of the
-context window by calling the [getModels endpoint](https://ai.google.dev/api/rest/v1/models/get) or
-by looking in the [models documentation](https://ai.google.dev/gemini-api/docs/models/gemini).
+The models available through the Gemini API have context windows that are measured in tokens. The context window defines how much input you can provide and how much output the model can generate. You can determine the size of the context window by calling the[getModels endpoint](https://ai.google.dev/api/rest/v1/models/get)or by looking in the[models documentation](https://ai.google.dev/gemini-api/docs/models/gemini).
 
-In the following example, you can see that the `gemini-1.5-flash` model has an
-input limit of about 1,000,000 tokens and an output limit of about 8,000 tokens,
-which means a context window is 1,000,000 tokens.
+In the following example, you can see that the`gemini-2.0-flash`model has an input limit of about 1,000,000 tokens and an output limit of about 8,000 tokens, which means a context window is 1,000,000 tokens.
 
 <br />
 
@@ -47,12 +36,11 @@ which means a context window is 1,000,000 tokens.
     print(f"{model_info.input_token_limit=}")
     print(f"{model_info.output_token_limit=}")
     # ( e.g., input_token_limit=30720, output_token_limit=2048 )  
-    https://github.com/google-gemini/api-examples/blob/9f5adb78a77820ef2d4f2a040d698481803e8214/python/count_tokens.py#L25-L31
+    https://github.com/google-gemini/api-examples/blob/856e8a0f566a2810625cecabba6e2ab1fe97e496/python/count_tokens.py#L25-L31
 
 ## Count tokens
 
-All input to and output from the Gemini API is tokenized, including text, image
-files, and other non-text modalities.
+All input to and output from the Gemini API is tokenized, including text, image files, and other non-text modalities.
 
 You can count tokens in the following ways:
 
@@ -77,7 +65,7 @@ You can count tokens in the following ways:
     # The usage_metadata provides detailed token counts.
     print(response.usage_metadata)
     # ( e.g., prompt_token_count: 11, candidates_token_count: 73, total_token_count: 84 )  
-    https://github.com/google-gemini/api-examples/blob/9f5adb78a77820ef2d4f2a040d698481803e8214/python/count_tokens.py#L36-L54
+    https://github.com/google-gemini/api-examples/blob/856e8a0f566a2810625cecabba6e2ab1fe97e496/python/count_tokens.py#L36-L54
 
 ### Count multi-turn (chat) tokens
 
@@ -121,21 +109,21 @@ You can count tokens in the following ways:
     history.append(extra)
     print(client.models.count_tokens(model="gemini-2.0-flash", contents=history))
     # ( e.g., total_tokens: 56 )  
-    https://github.com/google-gemini/api-examples/blob/9f5adb78a77820ef2d4f2a040d698481803e8214/python/count_tokens.py#L59-L98
+    https://github.com/google-gemini/api-examples/blob/856e8a0f566a2810625cecabba6e2ab1fe97e496/python/count_tokens.py#L59-L98
 
 ### Count multimodal tokens
 
-All input to the Gemini API is tokenized, including text, image files, and other
-non-text modalities. Note the following high-level key points about tokenization
-of multimodal input during processing by the Gemini API:
+All input to the Gemini API is tokenized, including text, image files, and other non-text modalities. Note the following high-level key points about tokenization of multimodal input during processing by the Gemini API:
 
-- With Gemini 2.0, image inputs with both dimensions \<=384 pixels are counted as
-  258 tokens. Images larger in one or both dimensions are cropped and scaled as
-  needed into tiles of 768x768 pixels, each counted as 258 tokens. Prior to Gemini
-  2.0, images used a fixed 258 tokens.
+- With Gemini 2.0, image inputs with both dimensions \<=384 pixels are counted as 258 tokens. Images larger in one or both dimensions are cropped and scaled as needed into tiles of 768x768 pixels, each counted as 258 tokens. Prior to Gemini 2.0, images used a fixed 258 tokens.
 
-- Video and audio files are converted to tokens at the following fixed rates:
-  video at 263 tokens per second and audio at 32 tokens per second.
+- Video and audio files are converted to tokens at the following fixed rates: video at 263 tokens per second and audio at 32 tokens per second.
+
+#### Media resolutions
+
+Gemini 3 Pro Preview introduces granular control over multimodal vision processing with the`media_resolution`parameter. The`media_resolution`parameter determines the**maximum number of tokens allocated per input image or video frame.**Higher resolutions improve the model's ability to read fine text or identify small details, but increase token usage and latency.
+
+For more details about the parameter and how it can impact token calculations, see the[media resolution](https://ai.google.dev/gemini-api/docs/media-resolution)guide.
 
 #### Image files
 
@@ -161,7 +149,7 @@ Example that uses an uploaded image from the File API:
     )
     print(response.usage_metadata)
     # ( e.g., prompt_token_count: 264, candidates_token_count: 80, total_token_count: 345 )  
-    https://github.com/google-gemini/api-examples/blob/9f5adb78a77820ef2d4f2a040d698481803e8214/python/count_tokens.py#L127-L144
+    https://github.com/google-gemini/api-examples/blob/856e8a0f566a2810625cecabba6e2ab1fe97e496/python/count_tokens.py#L127-L144
 
 Example that provides the image as inline data:  
 
@@ -185,7 +173,7 @@ Example that provides the image as inline data:
     )
     print(response.usage_metadata)
     # ( e.g., prompt_token_count: 264, candidates_token_count: 80, total_token_count: 345 )  
-    https://github.com/google-gemini/api-examples/blob/9f5adb78a77820ef2d4f2a040d698481803e8214/python/count_tokens.py#L103-L122
+    https://github.com/google-gemini/api-examples/blob/856e8a0f566a2810625cecabba6e2ab1fe97e496/python/count_tokens.py#L103-L122
 
 #### Video or audio files
 
@@ -222,15 +210,12 @@ Audio and video are each converted to tokens at the following fixed rates:
     )
     print(response.usage_metadata)
     # ( e.g., prompt_token_count: 301, candidates_token_count: 60, total_token_count: 361 )  
-    https://github.com/google-gemini/api-examples/blob/9f5adb78a77820ef2d4f2a040d698481803e8214/python/count_tokens.py#L149-L174
+    https://github.com/google-gemini/api-examples/blob/856e8a0f566a2810625cecabba6e2ab1fe97e496/python/count_tokens.py#L149-L174
 
 ### System instructions and tools
 
-System instructions and tools also count towards the total token count for the
-input.
+System instructions and tools also count towards the total token count for the input.
 
-If you use system instructions, the `total_tokens` count increases to
-reflect the addition of `system_instruction`.
+If you use system instructions, the`total_tokens`count increases to reflect the addition of`system_instruction`.
 
-If you use function calling, the `total_tokens` count increases to reflect the
-addition of `tools`.
+If you use function calling, the`total_tokens`count increases to reflect the addition of`tools`.

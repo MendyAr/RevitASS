@@ -159,7 +159,7 @@ c:\RevitAss\
 Located in: `mcp-server/config.py`
 
 ```python
-GEMINI_API_KEY: str = "AIzaSyAHEYzqnkuwMQxfAP_AGGuFEppDKCXGCgA"
+GEMINI_API_KEY: str = "your_gemini_api_key_here"
 GEMINI_MODEL: str = "gemini-3-pro-preview"
 ```
 

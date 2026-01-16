@@ -168,25 +168,142 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Sidebar Styles -->
+        <Style x:Key="SidebarButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="10" Padding="12,10">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#262626"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ConversationItemStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="8" Padding="12,10">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#1F1F1F"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NewChatButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#1F1F1F"/>
+            <Setter Property="BorderBrush" Value="#2A2A2A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="14,10">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#262626"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="#3A3A3A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SidebarColumn" Width="0"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <Border Grid.Row="0" Background="#171717" BorderBrush="#262626" BorderThickness="0,0,0,1">
-            <Grid Margin="20,14">
+        <!-- Collapsible Sidebar -->
+        <Border x:Name="SidebarPanel" Grid.Column="0" Background="#0A0A0A" BorderBrush="#1A1A1A" BorderThickness="0,0,1,0" Width="260">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Sidebar Header -->
+                <Grid Grid.Row="0" Margin="12,14,12,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="Chat History" Foreground="#A1A1AA" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button x:Name="BtnCloseSidebar" Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="32" Height="32" Click="BtnToggleSidebar_Click" ToolTip="Close sidebar">
+                        <TextBlock Text="X" Foreground="#71717A" FontSize="12" FontWeight="Bold"/>
+                    </Button>
+                </Grid>
+
+                <!-- New Chat Button -->
+                <Button x:Name="BtnNewChat" Grid.Row="1" Style="{StaticResource NewChatButtonStyle}" Margin="12,4,12,12" Click="BtnNewChat_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="+" FontSize="18" Foreground="#A1A1AA" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="New Chat" FontSize="14" Foreground="#FAFAFA" FontWeight="Medium" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- Conversation List -->
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="8,0,8,8">
+                    <StackPanel x:Name="ConversationListPanel"/>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Main Chat Area -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="#171717" BorderBrush="#262626" BorderThickness="0,0,0,1">
+            <Grid Margin="12,14,20,14">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Width="44" Height="44" CornerRadius="14" Margin="0,0,16,0">
+                <!-- Sidebar Toggle Button -->
+                <Button x:Name="BtnToggleSidebar" Grid.Column="0" Style="{StaticResource IconButtonStyle}" Width="40" Height="40" Click="BtnToggleSidebar_Click" ToolTip="Chat history" Margin="0,0,8,0">
+                    <TextBlock Text="☰" FontSize="18" Foreground="#A1A1AA"/>
+                </Button>
+
+                <Border Grid.Column="1" Width="44" Height="44" CornerRadius="14" Margin="0,0,16,0">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                             <GradientStop Color="#6366F1" Offset="0"/>
@@ -199,12 +316,12 @@
                     <TextBlock Text="S" Foreground="White" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <TextBlock Text="Structor" Foreground="#FAFAFA" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,2"/>
                     <TextBlock Text="AI Assistant for Revit 2026" Foreground="#71717A" FontSize="12"/>
                 </StackPanel>
 
-                <Border Grid.Column="2" Background="#1C1C1C" CornerRadius="16" Padding="12,6" BorderBrush="#2A2A2A" BorderThickness="1" VerticalAlignment="Center">
+                <Border Grid.Column="3" Background="#1C1C1C" CornerRadius="16" Padding="12,6" BorderBrush="#2A2A2A" BorderThickness="1" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse x:Name="StatusIndicator" Width="8" Height="8" Fill="#22C55E" Margin="0,0,8,0"/>
                         <TextBlock x:Name="StatusText" Text="Ready" Foreground="#A1A1AA" FontSize="12" FontWeight="Medium"/>
@@ -248,7 +365,33 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="3" Background="#171717" BorderBrush="#262626" BorderThickness="0,1,0,0" Padding="16,14">
+        <!-- Timeline Panel for Task Progress -->
+        <Border x:Name="TimelinePanelContainer" Grid.Row="3" Background="#171717" BorderBrush="#262626" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="16,12">
+            <StackPanel x:Name="TimelineContent">
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TimelineTitle" Grid.Column="0" Text="Task Progress" FontSize="14" FontWeight="SemiBold" Foreground="#FAFAFA" VerticalAlignment="Center"/>
+                    <Button x:Name="BtnCollapseTimeline" Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="24" Height="24" Click="BtnCollapseTimeline_Click">
+                        <TextBlock Text="−" Foreground="#71717A" FontSize="18"/>
+                    </Button>
+                </Grid>
+                <StackPanel x:Name="TimelineSteps"/>
+                <Border x:Name="ConfirmationPanel" Visibility="Collapsed" Background="#1F1F1F" BorderBrush="#6366F1" BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock x:Name="ConfirmationText" Text="Confirm this action?" FontSize="13" Foreground="#FAFAFA" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="BtnCancelStep" Content="Cancel" Padding="16,6" Background="#52525B" Foreground="White" BorderThickness="0" FontSize="12" FontWeight="Medium" Click="BtnCancelStep_Click"/>
+                            <Button x:Name="BtnConfirmStep" Content="Confirm" Padding="16,6" Background="#6366F1" Foreground="White" BorderThickness="0" FontSize="12" FontWeight="Medium" Margin="8,0,0,0" Click="BtnConfirmStep_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="4" Background="#171717" BorderBrush="#262626" BorderThickness="0,1,0,0" Padding="16,14">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -308,5 +451,6 @@
                 </Grid>
             </Grid>
         </Border>
+        </Grid>
     </Grid>
 </Window>

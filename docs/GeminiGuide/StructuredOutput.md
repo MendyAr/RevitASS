@@ -1,80 +1,111 @@
-You can configure Gemini for structured output instead of unstructured text,
-allowing precise extraction and standardization of information for further processing.
-For example, you can use structured output to extract information from resumes,
-standardize them to build a structured database.
+You can configure Gemini models to generate responses that adhere to a provided JSON
+Schema. This ensures predictable, type-safe results and simplifies extracting
+structured data from unstructured text.
 
-Gemini can generate either [JSON](https://ai.google.dev/gemini-api/docs/structured-output#generating-json)
-or [enum values](https://ai.google.dev/gemini-api/docs/structured-output#generating-enums) as structured output.
+Using structured outputs is ideal for:
 
-## Generating JSON
+- **Data extraction:** Pull specific information like names and dates from text.
+- **Structured classification:** Classify text into predefined categories.
+- **Agentic workflows:** Generate structured inputs for tools or APIs.
 
-To constrain the model to generate JSON, configure a `responseSchema`. The model
-will then respond to any prompt with JSON-formatted output.  
+In addition to supporting JSON Schema in the REST API, the Google GenAI SDKs
+make it easy to define schemas using
+[Pydantic](https://docs.pydantic.dev/latest/) (Python) and
+[Zod](https://zod.dev/) (JavaScript).
+
+Recipe Extractor Content Moderation Recursive Structures
+
+This example demonstrates how to extract structured data from text using basic JSON Schema types like `object`, `array`, `string`, and `integer`.  
 
 ### Python
 
     from google import genai
-    from pydantic import BaseModel
+    from pydantic import BaseModel, Field
+    from typing import List, Optional
+
+    class Ingredient(BaseModel):
+        name: str = Field(description="Name of the ingredient.")
+        quantity: str = Field(description="Quantity of the ingredient, including units.")
 
     class Recipe(BaseModel):
-        recipe_name: str
-        ingredients: list[str]
+        recipe_name: str = Field(description="The name of the recipe.")
+        prep_time_minutes: Optional[int] = Field(description="Optional time in minutes to prepare the recipe.")
+        ingredients: List[Ingredient]
+        instructions: List[str]
 
     client = genai.Client()
+
+    prompt = """
+    Please extract the recipe from the following text.
+    The user wants to make delicious chocolate chip cookies.
+    They need 2 and 1/4 cups of all-purpose flour, 1 teaspoon of baking soda,
+    1 teaspoon of salt, 1 cup of unsalted butter (softened), 3/4 cup of granulated sugar,
+    3/4 cup of packed brown sugar, 1 teaspoon of vanilla extract, and 2 large eggs.
+    For the best part, they'll need 2 cups of semisweet chocolate chips.
+    First, preheat the oven to 375°F (190°C). Then, in a small bowl, whisk together the flour,
+    baking soda, and salt. In a large bowl, cream together the butter, granulated sugar, and brown sugar
+    until light and fluffy. Beat in the vanilla and eggs, one at a time. Gradually beat in the dry
+    ingredients until just combined. Finally, stir in the chocolate chips. Drop by rounded tablespoons
+    onto ungreased baking sheets and bake for 9 to 11 minutes.
+    """
+
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents="List a few popular cookie recipes, and include the amounts of ingredients.",
+        model="gemini-3-flash-preview",
+        contents=prompt,
         config={
             "response_mime_type": "application/json",
-            "response_schema": list[Recipe],
+            "response_json_schema": Recipe.model_json_schema(),
         },
     )
-    # Use the response as a JSON string.
-    print(response.text)
 
-    # Use instantiated objects.
-    my_recipes: list[Recipe] = response.parsed
-
-| **Note:** [Pydantic validators](https://docs.pydantic.dev/latest/concepts/validators/) are not yet supported. If a `pydantic.ValidationError` occurs, it is suppressed, and `.parsed` may be empty/null.
+    recipe = Recipe.model_validate_json(response.text)
+    print(recipe)
 
 ### JavaScript
 
-    import { GoogleGenAI, Type } from "@google/genai";
+    import { GoogleGenAI } from "@google/genai";
+    import { z } from "zod";
+    import { zodToJsonSchema } from "zod-to-json-schema";
+
+    const ingredientSchema = z.object({
+      name: z.string().describe("Name of the ingredient."),
+      quantity: z.string().describe("Quantity of the ingredient, including units."),
+    });
+
+    const recipeSchema = z.object({
+      recipe_name: z.string().describe("The name of the recipe."),
+      prep_time_minutes: z.number().optional().describe("Optional time in minutes to prepare the recipe."),
+      ingredients: z.array(ingredientSchema),
+      instructions: z.array(z.string()),
+    });
 
     const ai = new GoogleGenAI({});
 
-    async function main() {
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents:
-          "List a few popular cookie recipes, and include the amounts of ingredients.",
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                recipeName: {
-                  type: Type.STRING,
-                },
-                ingredients: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.STRING,
-                  },
-                },
-              },
-              propertyOrdering: ["recipeName", "ingredients"],
-            },
-          },
-        },
-      });
+    const prompt = `
+    Please extract the recipe from the following text.
+    The user wants to make delicious chocolate chip cookies.
+    They need 2 and 1/4 cups of all-purpose flour, 1 teaspoon of baking soda,
+    1 teaspoon of salt, 1 cup of unsalted butter (softened), 3/4 cup of granulated sugar,
+    3/4 cup of packed brown sugar, 1 teaspoon of vanilla extract, and 2 large eggs.
+    For the best part, they'll need 2 cups of semisweet chocolate chips.
+    First, preheat the oven to 375°F (190°C). Then, in a small bowl, whisk together the flour,
+    baking soda, and salt. In a large bowl, cream together the butter, granulated sugar, and brown sugar
+    until light and fluffy. Beat in the vanilla and eggs, one at a time. Gradually beat in the dry
+    ingredients until just combined. Finally, stir in the chocolate chips. Drop by rounded tablespoons
+    onto ungreased baking sheets and bake for 9 to 11 minutes.
+    `;
 
-      console.log(response.text);
-    }
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseJsonSchema: zodToJsonSchema(recipeSchema),
+      },
+    });
 
-    main();
+    const recipe = recipeSchema.parse(JSON.parse(response.text));
+    console.log(recipe);
 
 ### Go
 
@@ -95,28 +126,62 @@ will then respond to any prompt with JSON-formatted output.
             log.Fatal(err)
         }
 
+        prompt := `
+      Please extract the recipe from the following text.
+      The user wants to make delicious chocolate chip cookies.
+      They need 2 and 1/4 cups of all-purpose flour, 1 teaspoon of baking soda,
+      1 teaspoon of salt, 1 cup of unsalted butter (softened), 3/4 cup of granulated sugar,
+      3/4 cup of packed brown sugar, 1 teaspoon of vanilla extract, and 2 large eggs.
+      For the best part, they'll need 2 cups of semisweet chocolate chips.
+      First, preheat the oven to 375°F (190°C). Then, in a small bowl, whisk together the flour,
+      baking soda, and salt. In a large bowl, cream together the butter, granulated sugar, and brown sugar
+      until light and fluffy. Beat in the vanilla and eggs, one at a time. Gradually beat in the dry
+      ingredients until just combined. Finally, stir in the chocolate chips. Drop by rounded tablespoons
+      onto ungreased baking sheets and bake for 9 to 11 minutes.
+      `
         config := &genai.GenerateContentConfig{
             ResponseMIMEType: "application/json",
-            ResponseSchema: &genai.Schema{
-                Type: genai.TypeArray,
-                Items: &genai.Schema{
-                    Type: genai.TypeObject,
-                    Properties: map[string]*genai.Schema{
-                        "recipeName": {Type: genai.TypeString},
-                        "ingredients": {
-                            Type:  genai.TypeArray,
-                            Items: &genai.Schema{Type: genai.TypeString},
+            ResponseJsonSchema: map[string]any{
+                "type": "object",
+                "properties": map[string]any{
+                    "recipe_name": map[string]any{
+                        "type":        "string",
+                        "description": "The name of the recipe.",
+                    },
+                    "prep_time_minutes": map[string]any{
+                        "type":        "integer",
+                        "description": "Optional time in minutes to prepare the recipe.",
+                    },
+                    "ingredients": map[string]any{
+                        "type": "array",
+                        "items": map[string]any{
+                            "type": "object",
+                            "properties": map[string]any{
+                                "name": map[string]any{
+                                    "type":        "string",
+                                    "description": "Name of the ingredient.",
+                                },
+                                "quantity": map[string]any{
+                                    "type":        "string",
+                                    "description": "Quantity of the ingredient, including units.",
+                                },
+                            },
+                            "required": []string{"name", "quantity"},
                         },
                     },
-                    PropertyOrdering: []string{"recipeName", "ingredients"},
+                    "instructions": map[string]any{
+                        "type":  "array",
+                        "items": map[string]any{"type": "string"},
+                    },
                 },
+                "required": []string{"recipe_name", "ingredients", "instructions"},
             },
         }
 
         result, err := client.Models.GenerateContent(
             ctx,
-            "gemini-2.5-flash",
-            genai.Text("List a few popular cookie recipes, and include the amounts of ingredients."),
+            "gemini-3-flash-preview",
+            genai.Text(prompt),
             config,
         )
         if err != nil {
@@ -127,452 +192,349 @@ will then respond to any prompt with JSON-formatted output.
 
 ### REST
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" \
-    -H "x-goog-api-key: $GEMINI_API_KEY" \
-    -H 'Content-Type: application/json' \
-    -d '{
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
+        -H "x-goog-api-key: $GEMINI_API_KEY" \
+        -H 'Content-Type: application/json' \
+        -X POST \
+        -d '{
           "contents": [{
             "parts":[
-              { "text": "List a few popular cookie recipes, and include the amounts of ingredients." }
+              { "text": "Please extract the recipe from the following text.\nThe user wants to make delicious chocolate chip cookies.\nThey need 2 and 1/4 cups of all-purpose flour, 1 teaspoon of baking soda,\n1 teaspoon of salt, 1 cup of unsalted butter (softened), 3/4 cup of granulated sugar,\n3/4 cup of packed brown sugar, 1 teaspoon of vanilla extract, and 2 large eggs.\nFor the best part, they will need 2 cups of semisweet chocolate chips.\nFirst, preheat the oven to 375°F (190°C). Then, in a small bowl, whisk together the flour,\nbaking soda, and salt. In a large bowl, cream together the butter, granulated sugar, and brown sugar\nuntil light and fluffy. Beat in the vanilla and eggs, one at a time. Gradually beat in the dry\ningredients until just combined. Finally, stir in the chocolate chips. Drop by rounded tablespoons\nonto ungreased baking sheets and bake for 9 to 11 minutes." }
             ]
           }],
           "generationConfig": {
             "responseMimeType": "application/json",
-            "responseSchema": {
-              "type": "ARRAY",
-              "items": {
-                "type": "OBJECT",
-                "properties": {
-                  "recipeName": { "type": "STRING" },
-                  "ingredients": {
-                    "type": "ARRAY",
-                    "items": { "type": "STRING" }
+            "responseJsonSchema": {
+              "type": "object",
+              "properties": {
+                "recipe_name": {
+                  "type": "string",
+                  "description": "The name of the recipe."
+                },
+                "prep_time_minutes": {
+                    "type": "integer",
+                    "description": "Optional time in minutes to prepare the recipe."
+                },
+                "ingredients": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": { "type": "string", "description": "Name of the ingredient."},
+                      "quantity": { "type": "string", "description": "Quantity of the ingredient, including units."}
+                    },
+                    "required": ["name", "quantity"]
                   }
                 },
-                "propertyOrdering": ["recipeName", "ingredients"]
-              }
+                "instructions": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              },
+              "required": ["recipe_name", "ingredients", "instructions"]
             }
           }
-    }' 2> /dev/null | head
+        }'
 
-The output might look like this:  
+**Example Response:**  
 
-    [
-      {
-        "recipeName": "Chocolate Chip Cookies",
-        "ingredients": [
-          "1 cup (2 sticks) unsalted butter, softened",
-          "3/4 cup granulated sugar",
-          "3/4 cup packed brown sugar",
-          "1 teaspoon vanilla extract",
-          "2 large eggs",
-          "2 1/4 cups all-purpose flour",
-          "1 teaspoon baking soda",
-          "1 teaspoon salt",
-          "2 cups chocolate chips"
-        ]
-      },
-      ...
-    ]
+    {
+      "recipe_name": "Delicious Chocolate Chip Cookies",
+      "ingredients": [
+        {
+          "name": "all-purpose flour",
+          "quantity": "2 and 1/4 cups"
+        },
+        {
+          "name": "baking soda",
+          "quantity": "1 teaspoon"
+        },
+        {
+          "name": "salt",
+          "quantity": "1 teaspoon"
+        },
+        {
+          "name": "unsalted butter (softened)",
+          "quantity": "1 cup"
+        },
+        {
+          "name": "granulated sugar",
+          "quantity": "3/4 cup"
+        },
+        {
+          "name": "packed brown sugar",
+          "quantity": "3/4 cup"
+        },
+        {
+          "name": "vanilla extract",
+          "quantity": "1 teaspoon"
+        },
+        {
+          "name": "large eggs",
+          "quantity": "2"
+        },
+        {
+          "name": "semisweet chocolate chips",
+          "quantity": "2 cups"
+        }
+      ],
+      "instructions": [
+        "Preheat the oven to 375°F (190°C).",
+        "In a small bowl, whisk together the flour, baking soda, and salt.",
+        "In a large bowl, cream together the butter, granulated sugar, and brown sugar until light and fluffy.",
+        "Beat in the vanilla and eggs, one at a time.",
+        "Gradually beat in the dry ingredients until just combined.",
+        "Stir in the chocolate chips.",
+        "Drop by rounded tablespoons onto ungreased baking sheets and bake for 9 to 11 minutes."
+      ]
+    }
 
-## Generating enum values
+## Streaming
 
-In some cases you might want the model to choose a single option from a list of
-options. To implement this behavior, you can pass an *enum* in your schema. You
-can use an enum option anywhere you could use a `string` in the
-`responseSchema`, because an enum is an array of strings. Like a JSON schema, an
-enum lets you constrain model output to meet the requirements of your
-application.
+You can stream structured outputs, which allows you to start processing the response as it's being generated, without having to wait for the entire output to be complete. This can improve the perceived performance of your application.
 
-For example, assume that you're developing an application to classify
-musical instruments into one of five categories: `"Percussion"`, `"String"`,
-`"Woodwind"`, `"Brass"`, or "`"Keyboard"`". You could create an enum to help
-with this task.
-
-In the following example, you pass an enum as the
-`responseSchema`, constraining the model to choose the most appropriate option.  
+The streamed chunks will be valid partial JSON strings, which can be concatenated to form the final, complete JSON object.  
 
 ### Python
 
     from google import genai
-    import enum
+    from pydantic import BaseModel, Field
+    from typing import Literal
 
-    class Instrument(enum.Enum):
-      PERCUSSION = "Percussion"
-      STRING = "String"
-      WOODWIND = "Woodwind"
-      BRASS = "Brass"
-      KEYBOARD = "Keyboard"
+    class Feedback(BaseModel):
+        sentiment: Literal["positive", "neutral", "negative"]
+        summary: str
 
     client = genai.Client()
-    response = client.models.generate_content(
-        model='gemini-2.5-flash',
-        contents='What type of instrument is an oboe?',
+    prompt = "The new UI is incredibly intuitive and visually appealing. Great job. Add a very long summary to test streaming!"
+
+    response_stream = client.models.generate_content_stream(
+        model="gemini-3-flash-preview",
+        contents=prompt,
         config={
-            'response_mime_type': 'text/x.enum',
-            'response_schema': Instrument,
+            "response_mime_type": "application/json",
+            "response_json_schema": Feedback.model_json_schema(),
         },
     )
 
-    print(response.text)
-    # Woodwind
+    for chunk in response_stream:
+        print(chunk.candidates[0].content.parts[0].text)
 
 ### JavaScript
 
-    import { GoogleGenAI, Type } from "@google/genai";
+    import { GoogleGenAI } from "@google/genai";
+    import { z } from "zod";
+    import { zodToJsonSchema } from "zod-to-json-schema";
+
+    const ai = new GoogleGenAI({});
+    const prompt = "The new UI is incredibly intuitive and visually appealing. Great job! Add a very long summary to test streaming!";
+
+    const feedbackSchema = z.object({
+      sentiment: z.enum(["positive", "neutral", "negative"]),
+      summary: z.string(),
+    });
+
+    const stream = await ai.models.generateContentStream({
+      model: "gemini-3-flash-preview",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseJsonSchema: zodToJsonSchema(feedbackSchema),
+      },
+    });
+
+    for await (const chunk of stream) {
+      console.log(chunk.candidates[0].content.parts[0].text)
+    }
+
+## Structured outputs with tools
+
+| **Preview:** This is a feature available only for the Gemini 3 series models, `gemini-3-pro-preview` and `gemini-3-flash-preview`.
+
+Gemini 3 lets you combine Structured Outputs with built-in tools, including
+[Grounding with Google Search](https://ai.google.dev/gemini-api/docs/google-search),
+[URL Context](https://ai.google.dev/gemini-api/docs/url-context),
+[Code Execution](https://ai.google.dev/gemini-api/docs/code-execution), and
+[File Search](https://ai.google.dev/gemini-api/docs/file-search#structured-output).  
+
+### Python
+
+    from google import genai
+    from pydantic import BaseModel, Field
+    from typing import List
+
+    class MatchResult(BaseModel):
+        winner: str = Field(description="The name of the winner.")
+        final_match_score: str = Field(description="The final match score.")
+        scorers: List[str] = Field(description="The name of the scorer.")
+
+    client = genai.Client()
+
+    response = client.models.generate_content(
+        model="gemini-3-pro-preview",
+        contents="Search for all details for the latest Euro.",
+        config={
+            "tools": [
+                {"google_search": {}},
+                {"url_context": {}}
+            ],
+            "response_mime_type": "application/json",
+            "response_json_schema": MatchResult.model_json_schema(),
+        },  
+    )
+
+    result = MatchResult.model_validate_json(response.text)
+    print(result)
+
+### JavaScript
+
+    import { GoogleGenAI } from "@google/genai";
+    import { z } from "zod";
+    import { zodToJsonSchema } from "zod-to-json-schema";
 
     const ai = new GoogleGenAI({});
 
-    const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: "What type of instrument is an oboe?",
+    const matchSchema = z.object({
+      winner: z.string().describe("The name of the winner."),
+      final_match_score: z.string().describe("The final score."),
+      scorers: z.array(z.string()).describe("The name of the scorer.")
+    });
+
+    async function run() {
+      const response = await ai.models.generateContent({
+        model: "gemini-3-pro-preview",
+        contents: "Search for all details for the latest Euro.",
         config: {
-          responseMimeType: "text/x.enum",
-          responseSchema: {
-            type: Type.STRING,
-            enum: ["Percussion", "String", "Woodwind", "Brass", "Keyboard"],
-          },
+          tools: [
+            { googleSearch: {} },
+            { urlContext: {} }
+          ],
+          responseMimeType: "application/json",
+          responseJsonSchema: zodToJsonSchema(matchSchema),
         },
       });
 
-    console.log(response.text);
+      const match = matchSchema.parse(JSON.parse(response.text));
+      console.log(match);
+    }
+
+    run();
 
 ### REST
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" \
-    -H "x-goog-api-key: $GEMINI_API_KEY" \
-        -H 'Content-Type: application/json' \
-        -d '{
-              "contents": [{
-                "parts":[
-                  { "text": "What type of instrument is an oboe?" }
-                ]
-              }],
-              "generationConfig": {
-                "responseMimeType": "text/x.enum",
-                "responseSchema": {
-                  "type": "STRING",
-                  "enum": ["Percussion", "String", "Woodwind", "Brass", "Keyboard"]
-                }
-              }
-        }'
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent" \
+      -H "x-goog-api-key: $GEMINI_API_KEY" \
+      -H 'Content-Type: application/json' \
+      -X POST \
+      -d '{
+        "contents": [{
+          "parts": [{"text": "Search for all details for the latest Euro."}]
+        }],
+        "tools": [
+          {"googleSearch": {}},
+          {"urlContext": {}}
+        ],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseJsonSchema": {
+                "type": "object",
+                "properties": {
+                    "winner": {"type": "string", "description": "The name of the winner."},
+                    "final_match_score": {"type": "string", "description": "The final score."},
+                    "scorers": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "The name of the scorer."
+                    }
+                },
+                "required": ["winner", "final_match_score", "scorers"]
+            }
+        }
+      }'
 
-The Python library will translate the type declarations for the API. However,
-the API accepts a subset of the OpenAPI 3.0 schema
-([Schema](https://ai.google.dev/api/caching#schema)).
+## JSON schema support
 
-There are two other ways to specify an enumeration. You can use a
-[`Literal`](https://docs.pydantic.dev/1.10/usage/types/#literal-type):
-\`\`\`  
+To generate a JSON object, set the `response_mime_type` in the generation configuration to `application/json` and provide a `response_json_schema`. The schema must be a valid [JSON Schema](https://json-schema.org/) that describes the desired output format.
 
-### Python
+The model will then generate a response that is a syntactically valid JSON string matching the provided schema. When using structured outputs, the model will produce outputs in the same order as the keys in the schema.
 
-    Literal["Percussion", "String", "Woodwind", "Brass", "Keyboard"]
+Gemini's structured output mode supports a subset of the [JSON Schema](https://json-schema.org) specification.
 
-And you can also pass the schema as JSON:  
+The following values of `type` are supported:
 
-### Python
+- **`string`**: For text.
+- **`number`**: For floating-point numbers.
+- **`integer`**: For whole numbers.
+- **`boolean`**: For true/false values.
+- **`object`**: For structured data with key-value pairs.
+- **`array`**: For lists of items.
+- **`null`** : To allow a property to be null, include `"null"` in the type array (e.g., `{"type": ["string", "null"]}`).
 
-    from google import genai
+These descriptive properties help guide the model:
 
-    client = genai.Client()
-    response = client.models.generate_content(
-        model='gemini-2.5-flash',
-        contents='What type of instrument is an oboe?',
-        config={
-            'response_mime_type': 'text/x.enum',
-            'response_schema': {
-                "type": "STRING",
-                "enum": ["Percussion", "String", "Woodwind", "Brass", "Keyboard"],
-            },
-        },
-    )
+- **`title`**: A short description of a property.
+- **`description`**: A longer and more detailed description of a property.
 
-    print(response.text)
-    # Woodwind
+### Type-specific properties
 
-Beyond basic multiple choice problems, you can use an enum anywhere in a JSON
-schema. For example, you could ask the model for a list of recipe titles and
-use a `Grade` enum to give each title a popularity grade:  
+**For `object` values:**
 
-### Python
+- **`properties`**: An object where each key is a property name and each value is a schema for that property.
+- **`required`**: An array of strings, listing which properties are mandatory.
+- **`additionalProperties`** : Controls whether properties not listed in `properties` are allowed. Can be a boolean or a schema.
 
-    from google import genai
+**For `string` values:**
 
-    import enum
-    from pydantic import BaseModel
+- **`enum`**: Lists a specific set of possible strings for classification tasks.
+- **`format`** : Specifies a syntax for the string, such as `date-time`, `date`, `time`.
 
-    class Grade(enum.Enum):
-        A_PLUS = "a+"
-        A = "a"
-        B = "b"
-        C = "c"
-        D = "d"
-        F = "f"
+**For `number` and `integer` values:**
 
-    class Recipe(BaseModel):
-      recipe_name: str
-      rating: Grade
+- **`enum`**: Lists a specific set of possible numeric values.
+- **`minimum`**: The minimum inclusive value.
+- **`maximum`**: The maximum inclusive value.
 
-    client = genai.Client()
-    response = client.models.generate_content(
-        model='gemini-2.5-flash',
-        contents='List 10 home-baked cookie recipes and give them grades based on tastiness.',
-        config={
-            'response_mime_type': 'application/json',
-            'response_schema': list[Recipe],
-        },
-    )
+**For `array` values:**
 
-    print(response.text)
+- **`items`**: Defines the schema for all items in the array.
+- **`prefixItems`**: Defines a list of schemas for the first N items, allowing for tuple-like structures.
+- **`minItems`**: The minimum number of items in the array.
+- **`maxItems`**: The maximum number of items in the array.
 
-The response might look like this:  
+## Model support
 
-    [
-      {
-        "recipe_name": "Chocolate Chip Cookies",
-        "rating": "a+"
-      },
-      {
-        "recipe_name": "Peanut Butter Cookies",
-        "rating": "a"
-      },
-      {
-        "recipe_name": "Oatmeal Raisin Cookies",
-        "rating": "b"
-      },
-      ...
-    ]
+The following models support structured output:
 
-## About JSON schemas
+| Model | Structured Outputs |
+|---|---|
+| Gemini 3 Pro Preview | ✔️ |
+| Gemini 3 Flash Preview | ✔️ |
+| Gemini 2.5 Pro | ✔️ |
+| Gemini 2.5 Flash | ✔️ |
+| Gemini 2.5 Flash-Lite | ✔️ |
+| Gemini 2.0 Flash | ✔️\* |
+| Gemini 2.0 Flash-Lite | ✔️\* |
 
-Configuring the model for JSON output using `responseSchema` parameter relies on
-`Schema` object to define its structure. This object represents a select
-subset of the [OpenAPI 3.0 Schema object](https://spec.openapis.org/oas/v3.0.3#schema-object),
-and also adds a `propertyOrdering` field.
-| **Tip:** On Python, when you use a Pydantic model, you don't need to directly work with `Schema` objects, as it gets automatically converted to the corresponding JSON schema. To learn more, see [JSON schemas in Python](https://ai.google.dev/gemini-api/docs/structured-output#schemas-in-python).
+*\* Note that Gemini 2.0 requires an explicit `propertyOrdering` list within the JSON input to define the preferred structure. You can find an example in this [cookbook](https://github.com/google-gemini/cookbook/blob/main/examples/Pdf_structured_outputs_on_invoices_and_forms.ipynb).*
 
-Here's a pseudo-JSON representation of all the `Schema` fields:  
+## Structured outputs vs. function calling
 
-    {
-      "type": enum (Type),
-      "format": string,
-      "description": string,
-      "nullable": boolean,
-      "enum": [
-        string
-      ],
-      "maxItems": integer,
-      "minItems": integer,
-      "properties": {
-        string: {
-          object (Schema)
-        },
-        ...
-      },
-      "required": [
-        string
-      ],
-      "propertyOrdering": [
-        string
-      ],
-      "items": {
-        object (Schema)
-      }
-    }
+Both structured outputs and function calling use JSON schemas, but they serve different purposes:
 
-The `Type` of the schema must be one of the OpenAPI
-[Data Types](https://spec.openapis.org/oas/v3.0.3#data-types), or a union of
-those types (using `anyOf`). Only a subset of fields is valid for each `Type`.
-The following list maps each `Type` to a subset of the fields that are valid for
-that type:
-
-- `string` -\> `enum`, `format`, `nullable`
-- `integer` -\> `format`, `minimum`, `maximum`, `enum`, `nullable`
-- `number` -\> `format`, `minimum`, `maximum`, `enum`, `nullable`
-- `boolean` -\> `nullable`
-- `array` -\> `minItems`, `maxItems`, `items`, `nullable`
-- `object` -\> `properties`, `required`, `propertyOrdering`, `nullable`
-
-Here are some example schemas showing valid type-and-field combinations:  
-
-    { "type": "string", "enum": ["a", "b", "c"] }
-
-    { "type": "string", "format": "date-time" }
-
-    { "type": "integer", "format": "int64" }
-
-    { "type": "number", "format": "double" }
-
-    { "type": "boolean" }
-
-    { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": ... } }
-
-    { "type": "object",
-      "properties": {
-        "a": { "type": ... },
-        "b": { "type": ... },
-        "c": { "type": ... }
-      },
-      "nullable": true,
-      "required": ["c"],
-      "propertyOrdering": ["c", "b", "a"]
-    }
-
-For complete documentation of the Schema fields as they're used in the Gemini
-API, see the [Schema reference](https://ai.google.dev/api/caching#Schema).
-
-### Property ordering
-
-| **Warning:** When you're configuring a JSON schema, make sure to set `propertyOrdering[]`, and when you provide examples, make sure that the property ordering in the examples matches the schema.
-
-When you're working with JSON schemas in the Gemini API, the order of properties
-is important. By default, the API orders properties alphabetically and does not
-preserve the order in which the properties are defined (although the
-[Google Gen AI SDKs](https://ai.google.dev/gemini-api/docs/sdks) may preserve this order). If you're
-providing examples to the model with a schema configured, and the property
-ordering of the examples is not consistent with the property ordering of the
-schema, the output could be rambling or unexpected.
-
-To ensure a consistent, predictable ordering of properties, you can use the
-optional `propertyOrdering[]` field.  
-
-    "propertyOrdering": ["recipeName", "ingredients"]
-
-`propertyOrdering[]` -- not a standard field in the OpenAPI specification
--- is an array of strings used to determine the order of properties in the
-response. By specifying the order of properties and then providing examples with
-properties in that same order, you can potentially improve the quality of
-results. `propertyOrdering` is only supported when you manually create
-`types.Schema`.
-
-### Schemas in Python
-
-When you're using the Python library, the value of `response_schema` must be one
-of the following:
-
-- A type, as you would use in a type annotation (see the Python [`typing` module](https://docs.python.org/3/library/typing.html))
-- An instance of [`genai.types.Schema`](https://googleapis.github.io/python-genai/genai.html#genai.types.Schema)
-- The `dict` equivalent of `genai.types.Schema`
-
-The easiest way to define a schema is with a Pydantic type (as shown in the
-previous example):  
-
-### Python
-
-    config={'response_mime_type': 'application/json',
-            'response_schema': list[Recipe]}
-
-When you use a Pydantic type, the Python library builds out a JSON schema for
-you and sends it to the API. For additional examples, see the
-[Python library docs](https://googleapis.github.io/python-genai/index.html#json-response-schema).
-
-The Python library supports schemas defined with the following types (where
-`AllowedType` is any allowed type):
-
-- `int`
-- `float`
-- `bool`
-- `str`
-- `list[AllowedType]`
-- `AllowedType|AllowedType|...`
-- For structured types:
-  - `dict[str, AllowedType]`. This annotation declares all dict values to be the same type, but doesn't specify what keys should be included.
-  - User-defined [Pydantic models](https://docs.pydantic.dev/latest/concepts/models/). This approach lets you specify the key names and define different types for the values associated with each of the keys, including nested structures.
-
-### JSON Schema support
-
-[JSON Schema](https://json-schema.org/) is a more recent specification than
-OpenAPI 3.0, which the [Schema](https://ai.google.dev/api/caching#Schema) object is based on.
-Support for JSON Schema is available as a preview using the field
-[`responseJsonSchema`](https://ai.google.dev/api/generate-content#FIELDS.response_json_schema) which
-accepts any JSON Schema with the following limitations:
-
-- It only works with Gemini 2.5.
-- While all JSON Schema properties can be passed, not all are supported. See the [documentation](https://ai.google.dev/api/generate-content#FIELDS.response_json_schema) for the field for more details.
-- Recursive references can only be used as the value of a non-required object property.
-- Recursive references are unrolled to a finite degree, based on the size of the schema.
-- Schemas that contain `$ref` cannot contain any properties other than those starting with a `$`.
-
-Here's an example of generating a JSON Schema with Pydantic and submitting it to
-the model:  
-
-    curl "https://generativelanguage.googleapis.com/v1alpha/models/\
-    gemini-2.5-flash:generateContent" \
-        -H "x-goog-api-key: $GEMINI_API_KEY"\
-        -H 'Content-Type: application/json' \
-        -d @- <<EOF
-    {
-      "contents": [{
-        "parts":[{
-          "text": "Please give a random example following this schema"
-        }]
-      }],
-      "generationConfig": {
-        "response_mime_type": "application/json",
-        "response_json_schema": $(python3 - << PYEOF
-        from enum import Enum
-        from typing import List, Optional, Union, Set
-        from pydantic import BaseModel, Field, ConfigDict
-        import json
-
-        class UserRole(str, Enum):
-            ADMIN = "admin"
-            VIEWER = "viewer"
-
-        class Address(BaseModel):
-            street: str
-            city: str
-
-        class UserProfile(BaseModel):
-            username: str = Field(description="User's unique name")
-            age: Optional[int] = Field(ge=0, le=120)
-            roles: Set[UserRole] = Field(min_items=1)
-            contact: Union[Address, str]
-            model_config = ConfigDict(title="User Schema")
-
-        # Generate and print the JSON Schema
-        print(json.dumps(UserProfile.model_json_schema(), indent=2))
-        PYEOF
-        )
-      }
-    }
-    EOF
-
-Passing JSON Schema directly is not yet supported when using the SDK.
+| Feature | Primary Use Case |
+|---|---|
+| **Structured Outputs** | **Formatting the final response to the user.** Use this when you want the model's *answer* to be in a specific format (e.g., extracting data from a document to save to a database). |
+| **Function Calling** | **Taking action during the conversation.** Use this when the model needs to *ask you* to perform a task (e.g., "get current weather") before it can provide a final answer. |
 
 ## Best practices
 
-Keep the following considerations and best practices in mind when you're using a
-response schema:
+- **Clear descriptions:** Use the `description` field in your schema to provide clear instructions to the model about what each property represents. This is crucial for guiding the model's output.
+- **Strong typing:** Use specific types (`integer`, `string`, `enum`) whenever possible. If a parameter has a limited set of valid values, use an `enum`.
+- **Prompt engineering:** Clearly state in your prompt what you want the model to do. For example, "Extract the following information from the text..." or "Classify this feedback according to the provided schema...".
+- **Validation:** While structured output guarantees syntactically correct JSON, it does not guarantee the values are semantically correct. Always validate the final output in your application code before using it.
+- **Error handling:** Implement robust error handling in your application to gracefully manage cases where the model's output, while schema-compliant, may not meet your business logic requirements.
 
-- The size of your response schema counts towards the input token limit.
-- By default, fields are optional, meaning the model can populate the fields or skip them. You can set fields as required to force the model to provide a value. If there's insufficient context in the associated input prompt, the model generates responses mainly based on the data it was trained on.
-- A complex schema can result in an `InvalidArgument: 400` error. Complexity
-  might come from long property names, long array length limits, enums with
-  many values, objects with lots of optional properties, or a combination of
-  these factors.
+## Limitations
 
-  If you get this error with a valid schema, make one or more of the following
-  changes to resolve the error:
-  - Shorten property names or enum names.
-  - Flatten nested arrays.
-  - Reduce the number of properties with constraints, such as numbers with minimum and maximum limits.
-  - Reduce the number of properties with complex constraints, such as properties with complex formats like `date-time`.
-  - Reduce the number of optional properties.
-  - Reduce the number of valid values for enums.
-- If you aren't seeing the results you expect, add more context to your input
-  prompts or revise your response schema. For example, review the model's
-  response without structured output to see how the model responds. You can then
-  update your response schema so that it better fits the model's output.
-  For additional troubleshooting tips on structured output, see the
-  [troubleshooting guide](https://ai.google.dev/gemini-api/docs/troubleshooting#repetitive-tokens).
-
-## What's next
-
-Now that you've learned how to generate structured output, you might want to try
-using Gemini API tools:
-
-- [Function calling](https://ai.google.dev/gemini-api/docs/function-calling)
-- [Code execution](https://ai.google.dev/gemini-api/docs/code-execution)
-- [Grounding with Google Search](https://ai.google.dev/gemini-api/docs/grounding)
+- **Schema subset:** Not all features of the JSON Schema specification are supported. The model ignores unsupported properties.
+- **Schema complexity:** The API may reject very large or deeply nested schemas. If you encounter errors, try simplifying your schema by shortening property names, reducing nesting, or limiting the number of constraints.

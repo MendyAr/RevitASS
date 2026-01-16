@@ -22,6 +22,7 @@ namespace Structor.Services
         private string _sessionId;
         private string _currentRequestId;
         private bool _isDisposed;
+        private readonly Func<Task<string>> _accessTokenProvider;
 
         #endregion
 
@@ -30,6 +31,11 @@ namespace Structor.Services
         public event EventHandler Connected;
         public event EventHandler Disconnected;
         public event EventHandler<Exception> Error;
+        /// <summary>
+        /// Fired when server returns 401 (token invalid/expired/user deleted).
+        /// Subscribers should clear cached tokens and prompt for re-login.
+        /// </summary>
+        public event EventHandler TokenInvalidated;
 
         #endregion
 
@@ -42,14 +48,14 @@ namespace Structor.Services
 
         #region Constructor
 
-        public CloudApiClient(string baseUrl, string apiKey)
+        public CloudApiClient(string baseUrl, Func<Task<string>> accessTokenProvider = null)
         {
             _baseUrl = baseUrl.TrimEnd('/');
             _httpClient = new HttpClient
             {
                 Timeout = TimeSpan.FromMinutes(5) // Long timeout for AI responses
             };
-            _httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+            _accessTokenProvider = accessTokenProvider;
             _httpClient.DefaultRequestHeaders.Accept.Add(
                 new MediaTypeWithQualityHeaderValue("application/json"));
         }
@@ -86,6 +92,20 @@ namespace Structor.Services
                 Error?.Invoke(this, ex);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Link Revit/Autodesk account to Firebase user for license validation
+        /// </summary>
+        public async Task LinkRevitAccountAsync(string autodeskId, string autodeskUsername = null)
+        {
+            var request = new
+            {
+                autodesk_id = autodeskId,
+                autodesk_username = autodeskUsername
+            };
+
+            await PostAsync("/auth/link-revit", request);
         }
 
         /// <summary>
@@ -213,13 +233,173 @@ namespace Structor.Services
 
         #endregion
 
+        #region Conversations API
+
+        /// <summary>
+        /// Get list of user's conversations for chat history sidebar
+        /// </summary>
+        public async Task<System.Collections.Generic.List<ConversationSummary>> GetConversationsAsync(
+            int limit = 50,
+            CancellationToken cancellationToken = default)
+        {
+            var response = await GetAsync($"/conversations?limit={limit}", cancellationToken);
+            var conversations = new System.Collections.Generic.List<ConversationSummary>();
+
+            if (response is JArray array)
+            {
+                foreach (var item in array)
+                {
+                    conversations.Add(new ConversationSummary
+                    {
+                        Id = item["id"]?.ToString(),
+                        Title = item["title"]?.ToString(),
+                        CreatedAt = item["created_at"]?.ToObject<DateTime>() ?? DateTime.MinValue,
+                        UpdatedAt = item["updated_at"]?.ToObject<DateTime>() ?? DateTime.MinValue
+                    });
+                }
+            }
+
+            return conversations;
+        }
+
+        /// <summary>
+        /// Get full conversation with message history
+        /// </summary>
+        public async Task<ConversationDetail> GetConversationAsync(
+            string conversationId,
+            int messageLimit = 100,
+            CancellationToken cancellationToken = default)
+        {
+            var response = await GetAsync($"/conversations/{conversationId}?message_limit={messageLimit}", cancellationToken);
+
+            var messages = new System.Collections.Generic.List<MessageInfo>();
+            var messagesArray = response["messages"] as JArray;
+            if (messagesArray != null)
+            {
+                foreach (var msg in messagesArray)
+                {
+                    messages.Add(new MessageInfo
+                    {
+                        Role = msg["role"]?.ToString(),
+                        Content = msg["content"]?.ToString(),
+                        CreatedAt = msg["created_at"]?.ToObject<DateTime>() ?? DateTime.MinValue
+                    });
+                }
+            }
+
+            return new ConversationDetail
+            {
+                Id = response["id"]?.ToString(),
+                Title = response["title"]?.ToString(),
+                CreatedAt = response["created_at"]?.ToObject<DateTime>() ?? DateTime.MinValue,
+                UpdatedAt = response["updated_at"]?.ToObject<DateTime>() ?? DateTime.MinValue,
+                Messages = messages
+            };
+        }
+
+        /// <summary>
+        /// Resume an existing conversation by creating a new session linked to it
+        /// </summary>
+        public async Task<bool> ResumeConversationAsync(
+            string conversationId,
+            string projectContext = null,
+            string language = "en",
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var request = new
+                {
+                    project_context = projectContext,
+                    preferred_language = language
+                };
+
+                var response = await PostAsync($"/conversations/{conversationId}/resume", request, cancellationToken);
+
+                if (response["session_id"] != null)
+                {
+                    _sessionId = response["session_id"].ToString();
+                    Connected?.Invoke(this, EventArgs.Empty);
+                    return true;
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Error?.Invoke(this, ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Update conversation title
+        /// </summary>
+        public async Task<bool> UpdateConversationTitleAsync(
+            string conversationId,
+            string newTitle,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var request = new { title = newTitle };
+                await PatchAsync($"/conversations/{conversationId}", request, cancellationToken);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Delete a conversation and all its messages
+        /// </summary>
+        public async Task<bool> DeleteConversationAsync(
+            string conversationId,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await DeleteAsync($"/conversations/{conversationId}");
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        #endregion
+
         #region HTTP Helpers
+
+        private async Task<JToken> GetAsync(
+            string endpoint,
+            CancellationToken cancellationToken = default)
+        {
+            await EnsureAuthorizationHeaderAsync();
+            var response = await _httpClient.GetAsync(
+                _baseUrl + "/api/v1" + endpoint,
+                cancellationToken);
+
+            var responseJson = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorObj = JObject.Parse(responseJson);
+                var detail = errorObj["detail"]?.ToString() ?? response.ReasonPhrase;
+                throw new HttpRequestException($"API Error ({response.StatusCode}): {detail}");
+            }
+
+            return JToken.Parse(responseJson);
+        }
 
         private async Task<JObject> PostAsync(
             string endpoint,
             object data,
             CancellationToken cancellationToken = default)
         {
+            await EnsureAuthorizationHeaderAsync();
             var json = JsonConvert.SerializeObject(data, new JsonSerializerSettings
             {
                 NullValueHandling = NullValueHandling.Ignore
@@ -237,6 +417,13 @@ namespace Structor.Services
             {
                 var errorObj = JObject.Parse(responseJson);
                 var detail = errorObj["detail"]?.ToString() ?? response.ReasonPhrase;
+
+                // Handle 401 Unauthorized - token invalid or user deleted
+                if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                {
+                    TokenInvalidated?.Invoke(this, EventArgs.Empty);
+                }
+
                 throw new HttpRequestException($"API Error ({response.StatusCode}): {detail}");
             }
 
@@ -245,8 +432,55 @@ namespace Structor.Services
 
         private async Task DeleteAsync(string endpoint)
         {
+            await EnsureAuthorizationHeaderAsync();
             var response = await _httpClient.DeleteAsync(_baseUrl + "/api/v1" + endpoint);
             response.EnsureSuccessStatusCode();
+        }
+
+        private async Task<JObject> PatchAsync(
+            string endpoint,
+            object data,
+            CancellationToken cancellationToken = default)
+        {
+            await EnsureAuthorizationHeaderAsync();
+            var json = JsonConvert.SerializeObject(data, new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore
+            });
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            var request = new HttpRequestMessage(new HttpMethod("PATCH"), _baseUrl + "/api/v1" + endpoint)
+            {
+                Content = content
+            };
+
+            var response = await _httpClient.SendAsync(request, cancellationToken);
+            var responseJson = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorObj = JObject.Parse(responseJson);
+                var detail = errorObj["detail"]?.ToString() ?? response.ReasonPhrase;
+                throw new HttpRequestException($"API Error ({response.StatusCode}): {detail}");
+            }
+
+            return JObject.Parse(responseJson);
+        }
+
+        private async Task EnsureAuthorizationHeaderAsync()
+        {
+            if (_accessTokenProvider == null)
+                return;
+
+            var token = await _accessTokenProvider();
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                _httpClient.DefaultRequestHeaders.Authorization = null;
+                return;
+            }
+
+            _httpClient.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", token);
         }
 
         #endregion
@@ -328,5 +562,42 @@ namespace Structor.Services
     {
         public string FunctionName { get; set; }
         public string Result { get; set; }
+    }
+
+    /// <summary>
+    /// Summary of a conversation for chat history list
+    /// </summary>
+    public class ConversationSummary
+    {
+        public string Id { get; set; }
+        public string Title { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
+    }
+
+    /// <summary>
+    /// Full conversation with message history
+    /// </summary>
+    public class ConversationDetail
+    {
+        public string Id { get; set; }
+        public string Title { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
+        public System.Collections.Generic.List<MessageInfo> Messages { get; set; }
+    }
+
+    /// <summary>
+    /// Information about a message in a conversation
+    /// </summary>
+    public class MessageInfo
+    {
+        public string Role { get; set; }
+        public string Content { get; set; }
+        public DateTime CreatedAt { get; set; }
+
+        public bool IsUser => Role == "user";
+        public bool IsAssistant => Role == "assistant";
+        public bool IsSystem => Role == "system";
     }
 }

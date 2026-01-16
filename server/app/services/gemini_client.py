@@ -31,19 +31,29 @@ class GeminiClient:
     """
 
     def __init__(self):
-        """Initialize Gemini client"""
-        os.environ["GOOGLE_API_KEY"] = settings.GEMINI_API_KEY
-        self.client = genai.Client()
-        self.model_name = settings.GEMINI_MODEL.strip()  # Remove any trailing whitespace
+        """Initialize Gemini client
+        
+        Raises:
+            RuntimeError: If Gemini API key is invalid or client initialization fails.
+        """
+        try:
+            os.environ["GOOGLE_API_KEY"] = settings.GEMINI_API_KEY
+            self.client = genai.Client()
+            self.model_name = settings.GEMINI_MODEL.strip()  # Remove any trailing whitespace
 
-        logger.info(f"Initializing GeminiClient with model: {self.model_name}")
+            logger.info(f"Initializing GeminiClient with model: {self.model_name}")
 
-        # Build function declarations from tools
-        all_tools = QUERY_TOOLS + COMMAND_TOOLS
-        self.tools = self._build_tools(all_tools)
+            # Build function declarations from tools
+            all_tools = QUERY_TOOLS + COMMAND_TOOLS
+            self.tools = self._build_tools(all_tools)
 
-        # Store Chat objects per session - Chat API handles history internally
-        self._chats: Dict[str, Any] = {}
+            # Store Chat objects per session - Chat API handles history internally
+            self._chats: Dict[str, Any] = {}
+            
+            logger.info(f"GeminiClient initialized successfully with {len(all_tools)} tools")
+        except Exception as e:
+            logger.error(f"Failed to initialize GeminiClient: {e}")
+            raise RuntimeError(f"Gemini client initialization failed: {e}") from e
 
     def _build_tools(self, tool_definitions: List[Dict]) -> List[types.Tool]:
         """Build Gemini tools from our tool definitions"""
@@ -79,14 +89,24 @@ class GeminiClient:
         """Get existing chat or create new one for session
 
         The Chat API manages conversation history and thought signatures internally.
+        
+        Raises:
+            RuntimeError: If chat creation fails (invalid model, API key, etc.)
         """
         if session_id not in self._chats:
-            config = self._get_config(system_prompt)
-            self._chats[session_id] = self.client.chats.create(
-                model=self.model_name,
-                config=config
-            )
-            logger.info(f"Created new Chat for session {session_id} with model {self.model_name}")
+            try:
+                config = self._get_config(system_prompt)
+                self._chats[session_id] = self.client.chats.create(
+                    model=self.model_name,
+                    config=config
+                )
+                logger.info(f"Created new Chat for session {session_id} with model {self.model_name}")
+            except Exception as e:
+                logger.error(f"Failed to create chat for session {session_id}: {e}")
+                raise RuntimeError(
+                    f"Failed to create Gemini chat: {e}. "
+                    f"Check if model '{self.model_name}' is valid and API key has access."
+                ) from e
         return self._chats[session_id]
 
     def delete_session(self, session_id: str):

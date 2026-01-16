@@ -1,0 +1,78 @@
+# Structor Data Connect Schema
+# Defines PostgreSQL tables for chat history, tasks, and user preferences
+
+# User profile linked to Firebase Auth and Revit License
+type User @table(name: "users") {
+  id: String! @col(name: "id")  # Firebase UID
+  email: String
+  autodeskId: String            # Revit LoginUserId (e.g., "C756PUFFNNP4")
+  autodeskUsername: String      # Human-readable Autodesk username
+  linkedAt: Timestamp           # When Revit account was linked
+  totalTokensUsed: Int! @default(value: 0)  # Lifetime token usage for billing/quotas
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+# Chat conversation with ADK session linking
+type Conversation @table(name: "conversations") {
+  id: UUID! @default(expr: "uuidV4()")
+  user: User!
+  title: String! @default(value: "New Chat")
+  adkSessionId: String
+  messageCount: Int! @default(value: 0)
+  # Token aggregates for cost tracking
+  totalPromptTokens: Int! @default(value: 0)
+  totalOutputTokens: Int! @default(value: 0)
+  totalCachedTokens: Int! @default(value: 0)
+  createdAt: Timestamp! @default(expr: "request.time")
+  updatedAt: Timestamp! @default(expr: "request.time")
+}
+
+# Chat message (user, assistant, system)
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+type Message @table(name: "messages") {
+  id: UUID! @default(expr: "uuidV4()")
+  conversation: Conversation!
+  role: MessageRole!
+  content: String!
+  # Token tracking per message (from Gemini response.usage_metadata)
+  promptTokens: Int @default(value: 0)   # Input tokens for this turn
+  outputTokens: Int @default(value: 0)   # Output tokens (model response)
+  cachedTokens: Int @default(value: 0)   # Tokens served from implicit cache
+  totalTokens: Int @default(value: 0)    # Total tokens this turn
+  taskId: String
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+# Task execution tracking
+enum TaskStatus {
+  PENDING
+  EXECUTING
+  WAITING_TOOL
+  COMPLETED
+  FAILED
+}
+
+type Task @table(name: "tasks") {
+  id: UUID! @default(expr: "uuidV4()")
+  conversation: Conversation!
+  user: User!
+  userMessage: String!
+  status: TaskStatus! @default(value: PENDING)
+  result: String
+  error: String
+  createdAt: Timestamp! @default(expr: "request.time")
+  completedAt: Timestamp
+}
+
+# User preferences for AI responses
+type UserPreferences @table(name: "user_preferences", key: ["user"]) {
+  user: User!
+  language: String! @default(value: "he")
+  responseStyle: String! @default(value: "detailed")
+  updatedAt: Timestamp! @default(expr: "request.time")
+}

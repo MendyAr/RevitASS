@@ -1,0 +1,11 @@
+specVersion: "v1"
+serviceId: "structor"
+location: "us-central1"
+schema:
+  source: "./schema"
+  datasource:
+    postgresql:
+      database: "structor"
+      cloudSql:
+        instanceId: "structor-db"
+connectorDirs: ["./structor"]

@@ -1,7 +1,7 @@
-The Gemini API can generate text output from various inputs, including text,
-images, video, and audio, leveraging Gemini models.
+The Gemini API can generate text output from text, images, video, and audio
+inputs.
 
-Here's a basic example that takes a single text input:  
+Here's a basic example:  
 
 ### Python
 
@@ -10,7 +10,7 @@ Here's a basic example that takes a single text input:
     client = genai.Client()
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents="How does AI work?"
     )
     print(response.text)
@@ -23,7 +23,7 @@ Here's a basic example that takes a single text input:
 
     async function main() {
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents: "How does AI work?",
       });
       console.log(response.text);
@@ -52,7 +52,7 @@ Here's a basic example that takes a single text input:
 
       result, _ := client.Models.GenerateContent(
           ctx,
-          "gemini-2.5-flash",
+          "gemini-3-flash-preview",
           genai.Text("Explain how AI works in a few words"),
           nil,
       )
@@ -60,9 +60,26 @@ Here's a basic example that takes a single text input:
       fmt.Println(result.Text())
     }
 
+### Java
+
+    import com.google.genai.Client;
+    import com.google.genai.types.GenerateContentResponse;
+
+    public class GenerateContentWithTextInput {
+      public static void main(String[] args) {
+
+        Client client = new Client();
+
+        GenerateContentResponse response =
+            client.models.generateContent("gemini-3-flash-preview", "How does AI work?", null);
+
+        System.out.println(response.text());
+      }
+    }
+
 ### REST
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" \
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       -X POST \
@@ -95,7 +112,7 @@ Here's a basic example that takes a single text input:
         ],
       };
 
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent';
       const options = {
         method: 'POST',
         contentType: 'application/json',
@@ -111,13 +128,14 @@ Here's a basic example that takes a single text input:
       console.log(content);
     }
 
-## Thinking with Gemini 2.5
+## Thinking with Gemini
 
-2.5 Flash and Pro models have ["thinking"](https://ai.google.dev/gemini-api/docs/thinking) enabled by default to enhance quality, which may take longer to run and increase token usage.
+Gemini models often have ["thinking"](https://ai.google.dev/gemini-api/docs/thinking) enabled by default
+which allows the model to reason before responding to a request.
 
-When using 2.5 Flash, you can disable thinking by setting the thinking budget to zero.
-
-For more details, see the [thinking guide](https://ai.google.dev/gemini-api/docs/thinking#set-budget).  
+Each model supports different thinking configurations which gives you control
+over cost, latency, and intelligence. For more details, see the
+[thinking guide](https://ai.google.dev/gemini-api/docs/thinking#set-budget).  
 
 ### Python
 
@@ -127,7 +145,7 @@ For more details, see the [thinking guide](https://ai.google.dev/gemini-api/docs
     client = genai.Client()
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents="How does AI work?",
         config=types.GenerateContentConfig(
             thinking_config=types.ThinkingConfig(thinking_budget=0) # Disables thinking
@@ -143,7 +161,7 @@ For more details, see the [thinking guide](https://ai.google.dev/gemini-api/docs
 
     async function main() {
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents: "How does AI work?",
         config: {
           thinkingConfig: {
@@ -177,7 +195,7 @@ For more details, see the [thinking guide](https://ai.google.dev/gemini-api/docs
 
       result, _ := client.Models.GenerateContent(
           ctx,
-          "gemini-2.5-flash",
+          "gemini-3-flash-preview",
           genai.Text("How does AI work?"),
           &genai.GenerateContentConfig{
             ThinkingConfig: &genai.ThinkingConfig{
@@ -189,9 +207,34 @@ For more details, see the [thinking guide](https://ai.google.dev/gemini-api/docs
       fmt.Println(result.Text())
     }
 
+### Java
+
+    import com.google.genai.Client;
+    import com.google.genai.types.GenerateContentConfig;
+    import com.google.genai.types.GenerateContentResponse;
+    import com.google.genai.types.ThinkingConfig;
+
+    public class GenerateContentWithThinkingConfig {
+      public static void main(String[] args) {
+
+        Client client = new Client();
+
+        GenerateContentConfig config =
+            GenerateContentConfig.builder()
+                // Disables thinking
+                .thinkingConfig(ThinkingConfig.builder().thinkingBudget(0))
+                .build();
+
+        GenerateContentResponse response =
+            client.models.generateContent("gemini-3-flash-preview", "How does AI work?", config);
+
+        System.out.println(response.text());
+      }
+    }
+
 ### REST
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" \
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       -X POST \
@@ -229,7 +272,7 @@ For more details, see the [thinking guide](https://ai.google.dev/gemini-api/docs
         ],
       };
 
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent';
       const options = {
         method: 'POST',
         contentType: 'application/json',
@@ -259,7 +302,7 @@ object.
     client = genai.Client()
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         config=types.GenerateContentConfig(
             system_instruction="You are a cat. Your name is Neko."),
         contents="Hello there"
@@ -275,7 +318,7 @@ object.
 
     async function main() {
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents: "Hello there",
         config: {
           systemInstruction: "You are a cat. Your name is Neko.",
@@ -311,7 +354,7 @@ object.
 
       result, _ := client.Models.GenerateContent(
           ctx,
-          "gemini-2.5-flash",
+          "gemini-3-flash-preview",
           genai.Text("Hello there"),
           config,
       )
@@ -319,9 +362,35 @@ object.
       fmt.Println(result.Text())
     }
 
+### Java
+
+    import com.google.genai.Client;
+    import com.google.genai.types.Content;
+    import com.google.genai.types.GenerateContentConfig;
+    import com.google.genai.types.GenerateContentResponse;
+    import com.google.genai.types.Part;
+
+    public class GenerateContentWithSystemInstruction {
+      public static void main(String[] args) {
+
+        Client client = new Client();
+
+        GenerateContentConfig config =
+            GenerateContentConfig.builder()
+                .systemInstruction(
+                    Content.fromParts(Part.fromText("You are a cat. Your name is Neko.")))
+                .build();
+
+        GenerateContentResponse response =
+            client.models.generateContent("gemini-3-flash-preview", "Hello there", config);
+
+        System.out.println(response.text());
+      }
+    }
+
 ### REST
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" \
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       -d '{
@@ -367,7 +436,7 @@ object.
         ],
       };
 
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent';
       const options = {
         method: 'POST',
         contentType: 'application/json',
@@ -385,7 +454,8 @@ object.
 
 The [`GenerateContentConfig`](https://ai.google.dev/api/generate-content#v1beta.GenerationConfig)
 object also lets you override default generation parameters, such as
-[temperature](https://ai.google.dev/api/generate-content#v1beta.GenerationConfig).  
+[temperature](https://ai.google.dev/api/generate-content#v1beta.GenerationConfig).
+When using Gemini 3 models, we strongly recommend keeping the `temperature` at its default value of 1.0. Changing the temperature (setting it below 1.0) may lead to unexpected behavior, such as looping or degraded performance, particularly in complex mathematical or reasoning tasks.  
 
 ### Python
 
@@ -395,7 +465,7 @@ object also lets you override default generation parameters, such as
     client = genai.Client()
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents=["Explain how AI works"],
         config=types.GenerateContentConfig(
             temperature=0.1
@@ -411,7 +481,7 @@ object also lets you override default generation parameters, such as
 
     async function main() {
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents: "Explain how AI works",
         config: {
           temperature: 0.1,
@@ -454,7 +524,7 @@ object also lets you override default generation parameters, such as
 
       result, _ := client.Models.GenerateContent(
         ctx,
-        "gemini-2.5-flash",
+        "gemini-3-flash-preview",
         genai.Text("What is the average size of a swallow?"),
         config,
       )
@@ -462,9 +532,29 @@ object also lets you override default generation parameters, such as
       fmt.Println(result.Text())
     }
 
+### Java
+
+    import com.google.genai.Client;
+    import com.google.genai.types.GenerateContentConfig;
+    import com.google.genai.types.GenerateContentResponse;
+
+    public class GenerateContentWithConfig {
+      public static void main(String[] args) {
+
+        Client client = new Client();
+
+        GenerateContentConfig config = GenerateContentConfig.builder().temperature(0.1f).build();
+
+        GenerateContentResponse response =
+            client.models.generateContent("gemini-3-flash-preview", "Explain how AI works", config);
+
+        System.out.println(response.text());
+      }
+    }
+
 ### REST
 
-    curl https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent \
+    curl https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       -X POST \
@@ -513,7 +603,7 @@ object also lets you override default generation parameters, such as
         ],
       };
 
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent';
       const options = {
         method: 'POST',
         contentType: 'application/json',
@@ -547,7 +637,7 @@ media files. The following example demonstrates providing an image:
 
     image = Image.open("/path/to/organ.png")
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents=[image, "Tell me about this instrument"]
     )
     print(response.text)
@@ -567,7 +657,7 @@ media files. The following example demonstrates providing an image:
         file: "/path/to/organ.png",
       });
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents: [
           createUserContent([
             "Tell me about this instrument",
@@ -618,12 +708,36 @@ media files. The following example demonstrates providing an image:
 
       result, _ := client.Models.GenerateContent(
           ctx,
-          "gemini-2.5-flash",
+          "gemini-3-flash-preview",
           contents,
           nil,
       )
 
       fmt.Println(result.Text())
+    }
+
+### Java
+
+    import com.google.genai.Client;
+    import com.google.genai.Content;
+    import com.google.genai.types.GenerateContentResponse;
+    import com.google.genai.types.Part;
+
+    public class GenerateContentWithMultiModalInputs {
+      public static void main(String[] args) {
+
+        Client client = new Client();
+
+        Content content =
+          Content.fromParts(
+              Part.fromText("Tell me about this instrument"),
+              Part.fromUri("/path/to/organ.jpg", "image/jpeg"));
+
+        GenerateContentResponse response =
+            client.models.generateContent("gemini-3-flash-preview", content, null);
+
+        System.out.println(response.text());
+      }
     }
 
 ### REST
@@ -657,7 +771,7 @@ media files. The following example demonstrates providing an image:
     }
     EOF
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent" \
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent" \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       -X POST \
@@ -683,7 +797,7 @@ media files. The following example demonstrates providing an image:
         ],
       };
 
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent';
       const options = {
         method: 'POST',
         contentType: 'application/json',
@@ -728,7 +842,7 @@ as they're generated.
     client = genai.Client()
 
     response = client.models.generate_content_stream(
-        model="gemini-2.5-flash",
+        model="gemini-3-flash-preview",
         contents=["Explain how AI works"]
     )
     for chunk in response:
@@ -742,7 +856,7 @@ as they're generated.
 
     async function main() {
       const response = await ai.models.generateContentStream({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         contents: "Explain how AI works",
       });
 
@@ -774,7 +888,7 @@ as they're generated.
 
       stream := client.Models.GenerateContentStream(
           ctx,
-          "gemini-2.5-flash",
+          "gemini-3-flash-preview",
           genai.Text("Write a story about a magic backpack."),
           nil,
       )
@@ -785,9 +899,34 @@ as they're generated.
       }
     }
 
+### Java
+
+    import com.google.genai.Client;
+    import com.google.genai.ResponseStream;
+    import com.google.genai.types.GenerateContentResponse;
+
+    public class GenerateContentStream {
+      public static void main(String[] args) {
+
+        Client client = new Client();
+
+        ResponseStream<GenerateContentResponse> responseStream =
+          client.models.generateContentStream(
+              "gemini-3-flash-preview", "Write a story about a magic backpack.", null);
+
+        for (GenerateContentResponse res : responseStream) {
+          System.out.print(res.text());
+        }
+
+        // To save resources and avoid connection leaks, it is recommended to close the response
+        // stream after consumption (or using try block to get the response stream).
+        responseStream.close();
+      }
+    }
+
 ### REST
 
-    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse" \
+    curl "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:streamGenerateContent?alt=sse" \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       --no-buffer \
@@ -820,7 +959,7 @@ as they're generated.
         ],
       };
 
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:streamGenerateContent';
       const options = {
         method: 'POST',
         contentType: 'application/json',
@@ -836,7 +975,7 @@ as they're generated.
       console.log(content);
     }
 
-## Multi-turn conversations (Chat)
+## Multi-turn conversations (chat)
 
 Our SDKs provide functionality to collect multiple rounds of prompts and
 responses into a chat, giving you an easy way to keep track of the conversation
@@ -848,7 +987,7 @@ history.
     from google import genai
 
     client = genai.Client()
-    chat = client.chats.create(model="gemini-2.5-flash")
+    chat = client.chats.create(model="gemini-3-flash-preview")
 
     response = chat.send_message("I have 2 dogs in my house.")
     print(response.text)
@@ -868,7 +1007,7 @@ history.
 
     async function main() {
       const chat = ai.chats.create({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         history: [
           {
             role: "user",
@@ -918,7 +1057,7 @@ history.
           genai.NewContentFromText("Great to meet you. What would you like to know?", genai.RoleModel),
       }
 
-      chat, _ := client.Chats.Create(ctx, "gemini-2.5-flash", nil, history)
+      chat, _ := client.Chats.Create(ctx, "gemini-3-flash-preview", nil, history)
       res, _ := chat.SendMessage(ctx, genai.Part{Text: "How many paws are in my house?"})
 
       if len(res.Candidates) > 0 {
@@ -926,9 +1065,39 @@ history.
       }
     }
 
+### Java
+
+    import com.google.genai.Chat;
+    import com.google.genai.Client;
+    import com.google.genai.types.Content;
+    import com.google.genai.types.GenerateContentResponse;
+
+    public class MultiTurnConversation {
+      public static void main(String[] args) {
+
+        Client client = new Client();
+        Chat chatSession = client.chats.create("gemini-3-flash-preview");
+
+        GenerateContentResponse response =
+            chatSession.sendMessage("I have 2 dogs in my house.");
+        System.out.println("First response: " + response.text());
+
+        response = chatSession.sendMessage("How many paws are in my house?");
+        System.out.println("Second response: " + response.text());
+
+        // Get the history of the chat session.
+        // Passing 'true' to getHistory() returns the curated history, which excludes
+        // empty or invalid parts.
+        // Passing 'false' here would return the comprehensive history, including
+        // empty or invalid parts.
+        ImmutableList<Content> history = chatSession.getHistory(true);
+        System.out.println("History: " + history);
+      }
+    }
+
 ### REST
 
-    curl https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent \
+    curl https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       -X POST \
@@ -991,7 +1160,7 @@ history.
         ],
       };
 
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent';
       const options = {
         method: 'POST',
         contentType: 'application/json',
@@ -1014,7 +1183,7 @@ Streaming can also be used for multi-turn conversations.
     from google import genai
 
     client = genai.Client()
-    chat = client.chats.create(model="gemini-2.5-flash")
+    chat = client.chats.create(model="gemini-3-flash-preview")
 
     response = chat.send_message_stream("I have 2 dogs in my house.")
     for chunk in response:
@@ -1036,7 +1205,7 @@ Streaming can also be used for multi-turn conversations.
 
     async function main() {
       const chat = ai.chats.create({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash-preview",
         history: [
           {
             role: "user",
@@ -1092,7 +1261,7 @@ Streaming can also be used for multi-turn conversations.
           genai.NewContentFromText("Great to meet you. What would you like to know?", genai.RoleModel),
       }
 
-      chat, _ := client.Chats.Create(ctx, "gemini-2.5-flash", nil, history)
+      chat, _ := client.Chats.Create(ctx, "gemini-3-flash-preview", nil, history)
       stream := chat.SendMessageStream(ctx, genai.Part{Text: "How many paws are in my house?"})
 
       for chunk, _ := range stream {
@@ -1101,9 +1270,41 @@ Streaming can also be used for multi-turn conversations.
       }
     }
 
+### Java
+
+    import com.google.genai.Chat;
+    import com.google.genai.Client;
+    import com.google.genai.ResponseStream;
+    import com.google.genai.types.GenerateContentResponse;
+
+    public class MultiTurnConversationWithStreaming {
+      public static void main(String[] args) {
+
+        Client client = new Client();
+        Chat chatSession = client.chats.create("gemini-3-flash-preview");
+
+        ResponseStream<GenerateContentResponse> responseStream =
+            chatSession.sendMessageStream("I have 2 dogs in my house.", null);
+
+        for (GenerateContentResponse response : responseStream) {
+          System.out.print(response.text());
+        }
+
+        responseStream = chatSession.sendMessageStream("How many paws are in my house?", null);
+
+        for (GenerateContentResponse response : responseStream) {
+          System.out.print(response.text());
+        }
+
+        // Get the history of the chat session. History is added after the stream
+        // is consumed and includes the aggregated response from the stream.
+        System.out.println("History: " + chatSession.getHistory(false));
+      }
+    }
+
 ### REST
 
-    curl https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse \
+    curl https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:streamGenerateContent?alt=sse \
       -H "x-goog-api-key: $GEMINI_API_KEY" \
       -H 'Content-Type: application/json' \
       -X POST \
@@ -1166,7 +1367,7 @@ Streaming can also be used for multi-turn conversations.
         ],
       };
 
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent';
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:streamGenerateContent';
       const options = {
         method: 'POST',
         contentType: 'application/json',
@@ -1182,35 +1383,14 @@ Streaming can also be used for multi-turn conversations.
       console.log(content);
     }
 
-## Supported models
-
-All models in the Gemini family support text generation. To learn more
-about the models and their capabilities, visit the
-[Models](https://ai.google.dev/gemini-api/docs/models) page.
-
-## Best practices
-
-### Prompting tips
-
-For basic text generation, a [zero-shot](https://ai.google.dev/gemini-api/docs/prompting-strategies#few-shot)
-prompt often suffices without needing examples, system instructions or specific
-formatting.
-
-For more tailored outputs:
-
-- Use [System instructions](https://ai.google.dev/gemini-api/docs/text-generation#system-instructions) to guide the model.
-- Provide few example inputs and outputs to guide the model. This is often referred to as [few-shot](https://ai.google.dev/gemini-api/docs/prompting-strategies#few-shot) prompting.
+## Prompting tips
 
 Consult our [prompt engineering guide](https://ai.google.dev/gemini/docs/prompting-strategies) for
-more tips.
-
-### Structured output
-
-In some cases, you may need structured output, such as JSON. Refer to our
-[structured output](https://ai.google.dev/gemini-api/docs/structured-output) guide to learn how.
+suggestions on getting the most out of Gemini.
 
 ## What's next
 
-- Try the [Gemini API getting started Colab](https://colab.research.google.com/github/google-gemini/cookbook/blob/main/quickstarts/Get_started.ipynb).
+- Try [Gemini in Google AI Studio](https://aistudio.google.com).
+- Experiment with [structured outputs](https://ai.google.dev/gemini-api/docs/structured-output) for JSON-like responses.
 - Explore Gemini's [image](https://ai.google.dev/gemini-api/docs/image-understanding), [video](https://ai.google.dev/gemini-api/docs/video-understanding), [audio](https://ai.google.dev/gemini-api/docs/audio) and [document](https://ai.google.dev/gemini-api/docs/document-processing) understanding capabilities.
 - Learn about multimodal [file prompting strategies](https://ai.google.dev/gemini-api/docs/files#prompt-guide).

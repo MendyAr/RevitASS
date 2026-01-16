@@ -1,31 +1,64 @@
 """
-Chat endpoints - main conversation flow
+Chat endpoints - DEPRECATED
 
-The GeminiClient uses the Chat API which manages conversation history
-and thought signatures internally per session_id.
+These endpoints are kept for backwards compatibility only.
+New clients should use the Task API (/api/v1/tasks) which provides:
+- 3-stage pipeline (Classifier, ToolSelector, Executor)
+- Persistence via Firebase Data Connect (GraphQL)
+- Workflow confirmations for destructive operations
+
+The Task API will be the only supported API in v2.0.
 """
+import warnings
 from fastapi import APIRouter, Depends, HTTPException
 from uuid import uuid4
+import logging
 
 from ....models.requests import ChatMessageRequest, FunctionResponseRequest, MultipleFunctionResponsesRequest, CancelRequest
 from ....models.responses import ChatResponse, FunctionCallInfo
-from ....core.security import verify_api_key
+from ....core.firebase_security import verify_firebase_token
 from ....dependencies import get_session_manager, get_gemini_client
 from ....services.session_manager import SessionManager, ConversationMessage
 from ....services.gemini_client import GeminiClient
 from ....services.prompt_builder import build_system_prompt
+from ....db import get_dataconnect_repository, MessageRole
 
-router = APIRouter(prefix="/chat", tags=["chat"])
+# DEPRECATED: Use /api/v1/tasks instead
+router = APIRouter(prefix="/chat", tags=["chat (deprecated)"])
+logger = logging.getLogger(__name__)
+
+# Emit deprecation warning on module load
+warnings.warn(
+    "The /chat endpoints are deprecated. Use /tasks endpoint instead.",
+    DeprecationWarning,
+    stacklevel=2
+)
 
 
-@router.post("/message", response_model=ChatResponse)
+async def _save_message_to_db(session, role: MessageRole, content: str):
+    """Save a message to Data Connect if session has device_id and conversation_id."""
+    if session.device_id and session.conversation_id:
+        try:
+            repo = get_dataconnect_repository(session.device_id)
+            await repo.create_message(
+                conversation_id=session.conversation_id,
+                role=role,
+                content=content
+            )
+        except Exception as e:
+            logger.warning(f"Failed to save message to Data Connect: {e}")
+
+
+@router.post("/message", response_model=ChatResponse, deprecated=True)
 async def send_message(
     request: ChatMessageRequest,
-    _: str = Depends(verify_api_key),
+    _: dict = Depends(verify_firebase_token),
     session_manager: SessionManager = Depends(get_session_manager),
     gemini_client: GeminiClient = Depends(get_gemini_client)
 ):
     """
+    DEPRECATED: Use POST /tasks instead.
+
     Send a user message and get AI response.
 
     Returns either:
@@ -53,6 +86,9 @@ async def send_message(
         role="user",
         content=request.message
     ))
+    
+    # Save user message to database
+    await _save_message_to_db(session, MessageRole.USER, request.message)
 
     # Send to Gemini (with or without image)
     # Chat API manages history internally per session_id
@@ -112,6 +148,8 @@ async def send_message(
             role="assistant",
             content=response["content"]
         ))
+        # Save assistant message to database
+        await _save_message_to_db(session, MessageRole.ASSISTANT, response["content"])
         return ChatResponse(
             type="text",
             request_id=request_id,
@@ -125,10 +163,10 @@ async def send_message(
         )
 
 
-@router.post("/function-response", response_model=ChatResponse)
+@router.post("/function-response", response_model=ChatResponse, deprecated=True)
 async def send_function_response(
     request: FunctionResponseRequest,
-    _: str = Depends(verify_api_key),
+    _: dict = Depends(verify_firebase_token),
     session_manager: SessionManager = Depends(get_session_manager),
     gemini_client: GeminiClient = Depends(get_gemini_client)
 ):
@@ -216,6 +254,8 @@ async def send_function_response(
             role="assistant",
             content=response["content"]
         ))
+        # Save assistant message to database
+        await _save_message_to_db(session, MessageRole.ASSISTANT, response["content"])
         return ChatResponse(
             type="text",
             request_id=new_request_id,
@@ -229,10 +269,10 @@ async def send_function_response(
         )
 
 
-@router.post("/function-responses", response_model=ChatResponse)
+@router.post("/function-responses", response_model=ChatResponse, deprecated=True)
 async def send_multiple_function_responses(
     request: MultipleFunctionResponsesRequest,
-    _: str = Depends(verify_api_key),
+    _: dict = Depends(verify_firebase_token),
     session_manager: SessionManager = Depends(get_session_manager),
     gemini_client: GeminiClient = Depends(get_gemini_client)
 ):
@@ -326,6 +366,8 @@ async def send_multiple_function_responses(
             role="assistant",
             content=response["content"]
         ))
+        # Save assistant message to database
+        await _save_message_to_db(session, MessageRole.ASSISTANT, response["content"])
         return ChatResponse(
             type="text",
             request_id=new_request_id,
@@ -339,10 +381,10 @@ async def send_multiple_function_responses(
         )
 
 
-@router.post("/cancel")
+@router.post("/cancel", deprecated=True)
 async def cancel_request(
     request: CancelRequest,
-    _: str = Depends(verify_api_key),
+    _: dict = Depends(verify_firebase_token),
     session_manager: SessionManager = Depends(get_session_manager)
 ):
     """

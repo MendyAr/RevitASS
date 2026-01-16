@@ -5,19 +5,81 @@ using Newtonsoft.Json;
 namespace Structor.Core.Configuration
 {
     /// <summary>
-    /// Application settings for cloud API connection
+    /// Application settings for cloud API connection and Firebase authentication.
     /// </summary>
     public class AppSettings
     {
         /// <summary>
         /// Base URL of the cloud API server
         /// </summary>
-        public string CloudApiUrl { get; set; } = "http://localhost:8000";
+        public string CloudApiUrl { get; set; } = "https://structor-server-826392128066.us-central1.run.app";
+
+        // ─────────────────────────────────────────────────────────────────
+        // Firebase Configuration
+        // ─────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// API key for authentication with the cloud server
+        /// Firebase Web API Key (from Firebase Console → Project Settings)
         /// </summary>
-        public string ApiKey { get; set; } = "";
+        public string FirebaseApiKey { get; set; } = "AIzaSyBRaHNAj4uygHYYMfW06RPuobZhJ-RqtdM";
+
+        /// <summary>
+        /// Firebase Project ID
+        /// </summary>
+        public string FirebaseProjectId { get; set; } = "structor-10d26";
+
+        /// <summary>
+        /// Firebase Auth Domain
+        /// </summary>
+        public string FirebaseAuthDomain { get; set; } = "structor-10d26.firebaseapp.com";
+
+        /// <summary>
+        /// Firebase Storage Bucket
+        /// </summary>
+        public string FirebaseStorageBucket { get; set; } = "structor-10d26.firebasestorage.app";
+
+        /// <summary>
+        /// Firebase Messaging Sender ID
+        /// </summary>
+        public string FirebaseMessagingSenderId { get; set; } = "826392128066";
+
+        /// <summary>
+        /// Firebase App ID
+        /// </summary>
+        public string FirebaseAppId { get; set; } = "1:826392128066:web:a249e9b24eab5cba45dbdb";
+
+        /// <summary>
+        /// Firebase Measurement ID (for Analytics)
+        /// </summary>
+        public string FirebaseMeasurementId { get; set; } = "G-WWXRE0LS6Z";
+
+        // ─────────────────────────────────────────────────────────────────
+        // Firebase Auth Tokens (DPAPI encrypted via TokenProtector)
+        // ─────────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Encrypted Firebase ID Token (used as Bearer token for API calls)
+        /// </summary>
+        public string FirebaseIdToken { get; set; } = "";
+
+        /// <summary>
+        /// Encrypted Firebase Refresh Token (for session renewal)
+        /// </summary>
+        public string FirebaseRefreshToken { get; set; } = "";
+
+        /// <summary>
+        /// Firebase User ID (UID)
+        /// </summary>
+        public string FirebaseUserId { get; set; } = "";
+
+        /// <summary>
+        /// User email address
+        /// </summary>
+        public string FirebaseEmail { get; set; } = "";
+
+        // ─────────────────────────────────────────────────────────────────
+        // Application Settings
+        // ─────────────────────────────────────────────────────────────────
 
         /// <summary>
         /// Preferred language for AI responses (he/en)
@@ -28,6 +90,11 @@ namespace Structor.Core.Configuration
         /// Request timeout in seconds
         /// </summary>
         public int RequestTimeoutSeconds { get; set; } = 300;
+
+        /// <summary>
+        /// Enable agentic mode (ADK Task API) instead of legacy chat API
+        /// </summary>
+        public bool UseAgenticMode { get; set; } = true;
     }
 
     /// <summary>
@@ -113,11 +180,28 @@ namespace Structor.Core.Configuration
         {
             return new AppSettings
             {
-                // Default to localhost for development
-                CloudApiUrl = "http://localhost:8000",
-                ApiKey = "sk_structor_b1234af885878900dff28e63073286f8f07bc111f172e411e189f6ae7532f389",
+                // Production Cloud Run URL
+                CloudApiUrl = "https://structor-server-826392128066.us-central1.run.app",
+
+                // Firebase Configuration
+                FirebaseApiKey = "AIzaSyBRaHNAj4uygHYYMfW06RPuobZhJ-RqtdM",
+                FirebaseProjectId = "structor-10d26",
+                FirebaseAuthDomain = "structor-10d26.firebaseapp.com",
+                FirebaseStorageBucket = "structor-10d26.firebasestorage.app",
+                FirebaseMessagingSenderId = "826392128066",
+                FirebaseAppId = "1:826392128066:web:a249e9b24eab5cba45dbdb",
+                FirebaseMeasurementId = "G-WWXRE0LS6Z",
+
+                // Firebase Auth (empty until user logs in)
+                FirebaseIdToken = "",
+                FirebaseRefreshToken = "",
+                FirebaseUserId = "",
+                FirebaseEmail = "",
+
+                // Application Settings
                 PreferredLanguage = "he",
-                RequestTimeoutSeconds = 300
+                RequestTimeoutSeconds = 300,
+                UseAgenticMode = true
             };
         }
     }

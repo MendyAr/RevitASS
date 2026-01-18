@@ -991,5 +991,331 @@ namespace Structor.Queries.Floors
                 return "Unable to get levels";
             }
         }
+
+        /// <summary>
+        /// Finds floors with multiple SEPARATE boundary loops (רצפות מרובות לולאות נפרדות).
+        /// These are floors where the sketch contains two or more disconnected boundary loops
+        /// that are NOT nested (not one inside another), creating multiple "islands" or regions.
+        ///
+        /// DIFFERENT FROM openings: Openings have one loop INSIDE another (hole).
+        /// Multi-loop floors have loops SIDE BY SIDE (separate regions).
+        /// </summary>
+        public string FindMultiLoopFloors(string levelName = null, bool includeDetails = true, int maxResults = 50)
+        {
+            try
+            {
+                var result = new StringBuilder();
+                result.AppendLine("=== MULTI-LOOP FLOORS ANALYSIS (רצפות מרובות לולאות נפרדות) ===");
+                result.AppendLine();
+                result.AppendLine("Definition: Floors with multiple SEPARATE boundary loops in their sketch,");
+                result.AppendLine("creating multiple 'islands' or regions within a single floor element.");
+                result.AppendLine("(Different from openings - these loops are SIDE BY SIDE, not nested)");
+                result.AppendLine();
+
+                Level filterLevel = null;
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    filterLevel = FindLevelByName(levelName);
+                    if (filterLevel == null)
+                    {
+                        return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";
+                    }
+                    result.AppendLine($"Level filter: {levelName}");
+                    result.AppendLine();
+                }
+
+                // Collect all floors
+                var floorsCollector = new FilteredElementCollector(_doc)
+                    .OfClass(typeof(Floor))
+                    .WhereElementIsNotElementType();
+
+                if (filterLevel != null)
+                {
+                    floorsCollector = floorsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+                }
+
+                var floors = floorsCollector.Cast<Floor>().ToList();
+
+                if (floors.Count == 0)
+                {
+                    return filterLevel != null
+                        ? $"No floors found on level '{levelName}'."
+                        : "No floors found in the project.";
+                }
+
+                result.AppendLine($"Analyzing {floors.Count} floor(s)...");
+                result.AppendLine();
+
+                var multiLoopFloors = new List<(Floor floor, int loopCount, List<LoopInfo> loops)>();
+                var singleLoopFloors = 0;
+
+                foreach (var floor in floors)
+                {
+                    var loopAnalysis = AnalyzeFloorBoundaryLoops(floor);
+
+                    if (loopAnalysis.separateLoops.Count > 1)
+                    {
+                        multiLoopFloors.Add((floor, loopAnalysis.separateLoops.Count, loopAnalysis.separateLoops));
+                    }
+                    else
+                    {
+                        singleLoopFloors++;
+                    }
+                }
+
+                // Summary
+                result.AppendLine("=== SUMMARY ===");
+                result.AppendLine($"Total floors analyzed: {floors.Count}");
+                result.AppendLine($"Floors with SINGLE boundary loop (normal): {singleLoopFloors}");
+                result.AppendLine($"Floors with MULTIPLE SEPARATE loops (multi-island): {multiLoopFloors.Count}");
+                result.AppendLine();
+
+                if (multiLoopFloors.Count == 0)
+                {
+                    result.AppendLine("✓ No multi-loop floors found!");
+                    result.AppendLine();
+                    result.AppendLine("All floors have single continuous boundary loops (normal configuration).");
+                    return result.ToString();
+                }
+
+                result.AppendLine($"⚠ Found {multiLoopFloors.Count} MULTI-LOOP FLOOR(S):");
+                result.AppendLine();
+
+                int displayCount = 0;
+                foreach (var (floor, loopCount, loops) in multiLoopFloors.OrderByDescending(f => f.loopCount).Take(maxResults))
+                {
+                    displayCount++;
+                    result.AppendLine($"[{displayCount}] Floor ID: {floor.Id.Value}");
+                    result.AppendLine($"    Type: {GetFloorTypeName(floor)}");
+                    result.AppendLine($"    Level: {GetFloorLevelName(floor)}");
+                    result.AppendLine($"    Floor Area: {GetFloorArea(floor):F2} m²");
+                    result.AppendLine($"    Separate Boundary Loops: {loopCount} (creating {loopCount} 'islands')");
+
+                    if (includeDetails && loops.Count > 0)
+                    {
+                        result.AppendLine();
+                        result.AppendLine("    Loop Details:");
+                        int loopIndex = 1;
+                        foreach (var loop in loops)
+                        {
+                            result.AppendLine($"      Loop {loopIndex}:");
+                            result.AppendLine($"        Area: {loop.AreaSqM:F2} m²");
+                            result.AppendLine($"        Perimeter: {loop.PerimeterM:F2} m");
+                            result.AppendLine($"        Bounding Box: {loop.WidthM:F2}m x {loop.HeightM:F2}m");
+                            result.AppendLine($"        Center: ({loop.CenterX:F2}m, {loop.CenterY:F2}m)");
+                            loopIndex++;
+                        }
+                    }
+
+                    result.AppendLine();
+                }
+
+                if (multiLoopFloors.Count > maxResults)
+                {
+                    result.AppendLine($"... and {multiLoopFloors.Count - maxResults} more multi-loop floors");
+                    result.AppendLine();
+                }
+
+                result.AppendLine("=== RECOMMENDATION ===");
+                result.AppendLine("Multi-loop floors may indicate modeling issues. Consider:");
+                result.AppendLine("- Splitting into separate floor elements for cleaner model");
+                result.AppendLine("- Verifying if this was intentional (unusual but sometimes valid)");
+                result.AppendLine("- Checking for scheduling and area calculation accuracy");
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error finding multi-loop floors: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Data class for storing loop information
+        /// </summary>
+        private class LoopInfo
+        {
+            public double AreaSqM { get; set; }
+            public double PerimeterM { get; set; }
+            public double MinX { get; set; }
+            public double MaxX { get; set; }
+            public double MinY { get; set; }
+            public double MaxY { get; set; }
+            public double WidthM => (MaxX - MinX) * 0.3048;
+            public double HeightM => (MaxY - MinY) * 0.3048;
+            public double CenterX => ((MinX + MaxX) / 2) * 0.3048;
+            public double CenterY => ((MinY + MaxY) / 2) * 0.3048;
+        }
+
+        /// <summary>
+        /// Analyzes floor boundary loops to find separate (non-nested) loops.
+        /// Returns the list of separate boundary loops (excluding nested holes).
+        /// </summary>
+        private (List<LoopInfo> separateLoops, int totalLoops) AnalyzeFloorBoundaryLoops(Floor floor)
+        {
+            var separateLoops = new List<LoopInfo>();
+
+            try
+            {
+                var geomOptions = new Options
+                {
+                    ComputeReferences = false,
+                    DetailLevel = ViewDetailLevel.Medium
+                };
+
+                var geomElem = floor.get_Geometry(geomOptions);
+                if (geomElem == null)
+                    return (separateLoops, 0);
+
+                // Collect all top faces and their edge loops
+                var allTopFaceLoops = new List<(EdgeArray edgeLoop, LoopInfo info)>();
+
+                foreach (var geomObj in geomElem)
+                {
+                    var solid = geomObj as Solid;
+                    if (solid == null || solid.Volume < 0.001)
+                        continue;
+
+                    foreach (Face face in solid.Faces)
+                    {
+                        if (face is PlanarFace planarFace)
+                        {
+                            XYZ normal = planarFace.FaceNormal;
+
+                            // Top face (normal pointing upward)
+                            if (normal.Z > 0.9)
+                            {
+                                var edgeLoops = face.EdgeLoops;
+
+                                // Collect ALL loops from this face
+                                for (int i = 0; i < edgeLoops.Size; i++)
+                                {
+                                    var loop = edgeLoops.get_Item(i);
+                                    var loopInfo = CalculateLoopInfo(loop);
+                                    if (loopInfo != null)
+                                    {
+                                        allTopFaceLoops.Add((loop, loopInfo));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (allTopFaceLoops.Count <= 1)
+                {
+                    // Single loop or no loops - normal floor
+                    if (allTopFaceLoops.Count == 1)
+                    {
+                        separateLoops.Add(allTopFaceLoops[0].info);
+                    }
+                    return (separateLoops, allTopFaceLoops.Count);
+                }
+
+                // Multiple loops found - determine which are separate vs nested
+                // A loop is "nested" (an opening) if its bounding box is fully inside another loop
+                // Separate loops have non-overlapping or partially overlapping bounding boxes
+
+                var processedIndices = new HashSet<int>();
+
+                for (int i = 0; i < allTopFaceLoops.Count; i++)
+                {
+                    if (processedIndices.Contains(i))
+                        continue;
+
+                    var loopA = allTopFaceLoops[i].info;
+                    bool isNested = false;
+
+                    for (int j = 0; j < allTopFaceLoops.Count; j++)
+                    {
+                        if (i == j || processedIndices.Contains(j))
+                            continue;
+
+                        var loopB = allTopFaceLoops[j].info;
+
+                        // Check if loopA is FULLY inside loopB (nested/opening)
+                        if (IsLoopFullyInside(loopA, loopB))
+                        {
+                            isNested = true;
+                            break;
+                        }
+                    }
+
+                    if (!isNested)
+                    {
+                        // This is a separate boundary loop (outer boundary of an "island")
+                        separateLoops.Add(loopA);
+                    }
+
+                    processedIndices.Add(i);
+                }
+
+                return (separateLoops, allTopFaceLoops.Count);
+            }
+            catch
+            {
+                return (separateLoops, 0);
+            }
+        }
+
+        /// <summary>
+        /// Calculates information about a single edge loop
+        /// </summary>
+        private LoopInfo CalculateLoopInfo(EdgeArray edgeLoop)
+        {
+            try
+            {
+                double minX = double.MaxValue, maxX = double.MinValue;
+                double minY = double.MaxValue, maxY = double.MinValue;
+                double perimeter = 0;
+
+                foreach (Edge edge in edgeLoop)
+                {
+                    var curve = edge.AsCurve();
+                    var start = curve.GetEndPoint(0);
+                    var end = curve.GetEndPoint(1);
+
+                    minX = Math.Min(minX, Math.Min(start.X, end.X));
+                    maxX = Math.Max(maxX, Math.Max(start.X, end.X));
+                    minY = Math.Min(minY, Math.Min(start.Y, end.Y));
+                    maxY = Math.Max(maxY, Math.Max(start.Y, end.Y));
+
+                    perimeter += curve.Length;
+                }
+
+                // Approximate area from bounding box (actual area would need polygon calculation)
+                double widthFt = maxX - minX;
+                double heightFt = maxY - minY;
+                double areaSqFt = widthFt * heightFt;
+
+                return new LoopInfo
+                {
+                    MinX = minX,
+                    MaxX = maxX,
+                    MinY = minY,
+                    MaxY = maxY,
+                    AreaSqM = areaSqFt * 0.092903,
+                    PerimeterM = perimeter * 0.3048
+                };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Checks if loopA is fully inside loopB (indicating loopA is a hole/opening)
+        /// </summary>
+        private bool IsLoopFullyInside(LoopInfo loopA, LoopInfo loopB)
+        {
+            // Add small tolerance for edge cases
+            const double tolerance = 0.01; // feet
+
+            return loopA.MinX > loopB.MinX + tolerance &&
+                   loopA.MaxX < loopB.MaxX - tolerance &&
+                   loopA.MinY > loopB.MinY + tolerance &&
+                   loopA.MaxY < loopB.MaxY - tolerance;
+        }
     }
 }

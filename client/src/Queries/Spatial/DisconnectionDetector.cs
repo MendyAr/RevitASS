@@ -240,6 +240,295 @@ namespace Structor.Queries.Spatial
             }
         }
 
+        /// <summary>
+        /// Finds 'hanging columns' (עמודים תלויים) - columns that sit on a floor but have NO structural support
+        /// (wall or column) continuing below that floor at the same XY position.
+        ///
+        /// A column is 'hanging' when:
+        /// 1. The column is positioned on a floor slab
+        /// 2. There is NO wall or column directly below that floor at the same XY position
+        ///
+        /// A column is NOT hanging when there IS a wall or column below the floor continuing the load path.
+        /// </summary>
+        public string FindHangingColumns(string levelName = null, double toleranceCm = 30, bool includeDetails = true, int maxResults = 50)
+        {
+            try
+            {
+                var result = new StringBuilder();
+                double toleranceFt = toleranceCm / 30.48; // Convert cm to feet
+
+                result.AppendLine("=== HANGING COLUMNS ANALYSIS (עמודים תלויים) ===");
+                result.AppendLine();
+                result.AppendLine("Definition: A column is 'hanging' when it sits on a floor but has NO wall or column below that floor to continue the load path.");
+                result.AppendLine($"Tolerance: {toleranceCm} cm");
+                if (!string.IsNullOrEmpty(levelName))
+                    result.AppendLine($"Level filter: {levelName}");
+                result.AppendLine();
+
+                // Get all levels sorted by elevation
+                var levels = new FilteredElementCollector(_doc)
+                    .OfClass(typeof(Level))
+                    .Cast<Level>()
+                    .OrderBy(l => l.Elevation)
+                    .ToList();
+
+                if (levels.Count < 2)
+                {
+                    result.AppendLine("Project has less than 2 levels. Cannot check for hanging columns (need at least 2 levels to check support below).");
+                    return result.ToString();
+                }
+
+                // Get all floors
+                var allFloors = new FilteredElementCollector(_doc)
+                    .OfCategory(BuiltInCategory.OST_Floors)
+                    .WhereElementIsNotElementType()
+                    .Cast<Floor>()
+                    .ToList();
+
+                if (allFloors.Count == 0)
+                {
+                    result.AppendLine("No floors in project. Cannot check for hanging columns.");
+                    return result.ToString();
+                }
+
+                // Get all columns
+                var columnsCollector = new FilteredElementCollector(_doc)
+                    .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                    .WhereElementIsNotElementType();
+
+                Level filterLevel = null;
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    filterLevel = FindLevelByName(levelName);
+                    if (filterLevel != null)
+                    {
+                        columnsCollector = columnsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
+                    }
+                }
+
+                var columns = columnsCollector.ToList();
+
+                if (columns.Count == 0)
+                {
+                    result.AppendLine("No columns found in project.");
+                    return result.ToString();
+                }
+
+                // Get all walls (potential support below)
+                var allWalls = new FilteredElementCollector(_doc)
+                    .OfCategory(BuiltInCategory.OST_Walls)
+                    .WhereElementIsNotElementType()
+                    .ToList();
+
+                // Get all columns (potential support below - for stacked columns)
+                var allColumnsForSupport = new FilteredElementCollector(_doc)
+                    .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                    .WhereElementIsNotElementType()
+                    .ToList();
+
+                var hangingColumns = new List<(Element column, XYZ location, string floorLevel, string reason)>();
+                var supportedColumns = new List<(Element column, string supportType)>();
+
+                foreach (var column in columns)
+                {
+                    var columnBB = column.get_BoundingBox(null);
+                    if (columnBB == null) continue;
+
+                    XYZ columnBasePoint = GetElementCenterPoint(column);
+                    if (columnBasePoint == null) continue;
+
+                    double columnBaseZ = columnBB.Min.Z;
+
+                    // Find the floor this column sits on
+                    Floor supportingFloor = null;
+                    foreach (var floor in allFloors)
+                    {
+                        var floorBB = floor.get_BoundingBox(null);
+                        if (floorBB == null) continue;
+
+                        // Check if column XY is within floor bounds
+                        if (columnBasePoint.X >= floorBB.Min.X - toleranceFt && columnBasePoint.X <= floorBB.Max.X + toleranceFt &&
+                            columnBasePoint.Y >= floorBB.Min.Y - toleranceFt && columnBasePoint.Y <= floorBB.Max.Y + toleranceFt)
+                        {
+                            // Check if column base is at floor top (column sits on this floor)
+                            if (Math.Abs(columnBaseZ - floorBB.Max.Z) < toleranceFt)
+                            {
+                                supportingFloor = floor;
+                                break;
+                            }
+                        }
+                    }
+
+                    // If column doesn't sit on any floor, skip (different issue - floating column)
+                    if (supportingFloor == null)
+                    {
+                        continue;
+                    }
+
+                    var floorBB2 = supportingFloor.get_BoundingBox(null);
+                    double floorBottomZ = floorBB2.Min.Z;
+
+                    // Now check if there's structural support BELOW the floor at this XY position
+                    bool hasWallBelow = false;
+                    bool hasColumnBelow = false;
+
+                    // Check for walls below the floor at this XY position
+                    foreach (var wall in allWalls)
+                    {
+                        var wallBB = wall.get_BoundingBox(null);
+                        if (wallBB == null) continue;
+
+                        // Wall must be below or at the floor bottom
+                        if (wallBB.Max.Z < floorBottomZ - toleranceFt)
+                            continue; // Wall is too far below
+
+                        if (wallBB.Max.Z > floorBottomZ + toleranceFt)
+                        {
+                            // Wall top should be at or just below floor bottom
+                            // This means the wall reaches up to support the floor
+                            if (!(wallBB.Min.Z < floorBottomZ && wallBB.Max.Z >= floorBottomZ - toleranceFt))
+                                continue;
+                        }
+
+                        // Check if column XY is within wall XY bounds (wall is under the column)
+                        if (columnBasePoint.X >= wallBB.Min.X - toleranceFt && columnBasePoint.X <= wallBB.Max.X + toleranceFt &&
+                            columnBasePoint.Y >= wallBB.Min.Y - toleranceFt && columnBasePoint.Y <= wallBB.Max.Y + toleranceFt)
+                        {
+                            hasWallBelow = true;
+                            break;
+                        }
+                    }
+
+                    // Check for columns below the floor at this XY position (stacked columns)
+                    if (!hasWallBelow)
+                    {
+                        foreach (var otherColumn in allColumnsForSupport)
+                        {
+                            if (otherColumn.Id == column.Id) continue;
+
+                            var otherBB = otherColumn.get_BoundingBox(null);
+                            if (otherBB == null) continue;
+
+                            // Other column's top should be at or just below floor bottom
+                            if (Math.Abs(otherBB.Max.Z - floorBottomZ) > toleranceFt * 2)
+                                continue;
+
+                            // Check XY alignment
+                            XYZ otherPoint = GetElementCenterPoint(otherColumn);
+                            if (otherPoint == null) continue;
+
+                            double xyDistance = Math.Sqrt(
+                                Math.Pow(columnBasePoint.X - otherPoint.X, 2) +
+                                Math.Pow(columnBasePoint.Y - otherPoint.Y, 2));
+
+                            if (xyDistance < toleranceFt)
+                            {
+                                hasColumnBelow = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    // Determine column status
+                    if (!hasWallBelow && !hasColumnBelow)
+                    {
+                        // This is a HANGING column
+                        var floorLevel = GetElementLevelName(supportingFloor);
+                        hangingColumns.Add((column, columnBasePoint, floorLevel, "No wall or column below floor"));
+                    }
+                    else
+                    {
+                        string supportType = hasWallBelow ? "Wall below" : "Column below (stacked)";
+                        supportedColumns.Add((column, supportType));
+                    }
+                }
+
+                // Report results
+                if (hangingColumns.Count == 0)
+                {
+                    result.AppendLine("✓ No hanging columns found!");
+                    result.AppendLine();
+                    result.AppendLine($"All {columns.Count} columns that sit on floors have structural support (wall or column) below.");
+                    return result.ToString();
+                }
+
+                result.AppendLine($"⚠ Found {hangingColumns.Count} HANGING COLUMN(S):");
+                result.AppendLine();
+
+                // Group by level
+                var groupedByLevel = hangingColumns.GroupBy(h => h.floorLevel).OrderBy(g => g.Key);
+
+                foreach (var levelGroup in groupedByLevel)
+                {
+                    result.AppendLine($"▶ Floor Level: {levelGroup.Key} ({levelGroup.Count()} hanging columns)");
+                    result.AppendLine();
+
+                    foreach (var item in levelGroup.Take(maxResults))
+                    {
+                        if (includeDetails)
+                        {
+                            result.AppendLine($"  • Column ID: {item.column.Id.Value}");
+                            result.AppendLine($"    Type: {GetElementTypeName(item.column)}");
+                            result.AppendLine($"    Location: ({item.location.X * 0.3048:F2}m, {item.location.Y * 0.3048:F2}m)");
+                            result.AppendLine($"    Issue: {item.reason}");
+                            result.AppendLine();
+                        }
+                        else
+                        {
+                            result.AppendLine($"  • ID: {item.column.Id.Value}");
+                        }
+                    }
+                }
+
+                // Summary
+                result.AppendLine("=== SUMMARY ===");
+                result.AppendLine($"Total columns checked: {columns.Count}");
+                result.AppendLine($"Hanging columns (no support below floor): {hangingColumns.Count}");
+                result.AppendLine($"Properly supported columns: {supportedColumns.Count}");
+                result.AppendLine();
+                result.AppendLine("Note: Hanging columns sit on a floor but have no wall or column below that floor to continue the structural load path downward.");
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error finding hanging columns: {ex.Message}";
+            }
+        }
+
+        private string GetElementLevelName(Element element)
+        {
+            try
+            {
+                // Try generic level parameter first
+                var levelParam = element.get_Parameter(BuiltInParameter.LEVEL_PARAM);
+                if (levelParam != null && levelParam.HasValue)
+                {
+                    var levelId = levelParam.AsElementId();
+                    var level = _doc.GetElement(levelId) as Level;
+                    if (level != null) return level.Name;
+                }
+
+                // Try floor-specific parameter (SCHEDULE_LEVEL_PARAM works for floors)
+                if (element is Floor)
+                {
+                    var floorLevelParam = element.get_Parameter(BuiltInParameter.SCHEDULE_LEVEL_PARAM);
+                    if (floorLevelParam != null && floorLevelParam.HasValue)
+                    {
+                        var levelId = floorLevelParam.AsElementId();
+                        var level = _doc.GetElement(levelId) as Level;
+                        if (level != null) return level.Name;
+                    }
+                }
+
+                return "Unknown";
+            }
+            catch
+            {
+                return "Unknown";
+            }
+        }
+
         #region Private Helper Methods
 
         private (string baseLevelName, string topLevelName, int levelsSpanned, double heightM)? GetElementLevelSpan(Element element, List<Level> levels)

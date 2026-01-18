@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -21,16 +22,28 @@ namespace Structor.UI.Components
         private static readonly FontFamily PrimaryFont = new FontFamily("Segoe UI Variable Display, Segoe UI, Arial, David, Tahoma");
         private static readonly FontFamily MonoFont = new FontFamily("Cascadia Code, Consolas, Courier New");
 
-        // Premium colors
+        // Modern color palette - matches updated UI
         private static readonly SolidColorBrush TextPrimary = new SolidColorBrush(Color.FromRgb(250, 250, 250));
         private static readonly SolidColorBrush TextSecondary = new SolidColorBrush(Color.FromRgb(161, 161, 170));
-        private static readonly SolidColorBrush AccentColor = new SolidColorBrush(Color.FromRgb(129, 140, 248));
+        private static readonly SolidColorBrush AccentColor = new SolidColorBrush(Color.FromRgb(139, 92, 246)); // #8B5CF6 - Purple
+        private static readonly SolidColorBrush AccentPink = new SolidColorBrush(Color.FromRgb(236, 72, 153)); // #EC4899 - Pink
         private static readonly SolidColorBrush BoldColor = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+        private static readonly SolidColorBrush CodeBgColor = new SolidColorBrush(Color.FromRgb(31, 31, 35)); // #1F1F23
+
+        // Feedback button colors
+        private static readonly SolidColorBrush FeedbackButtonBg = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)); // Transparent
+        private static readonly SolidColorBrush FeedbackPositiveColor = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // #10B981 - Green
+        private static readonly SolidColorBrush FeedbackNegativeColor = new SolidColorBrush(Color.FromRgb(245, 158, 11)); // #F59E0B - Amber
 
         // Unicode BiDi control characters
         private const char LRI = '\u2066';  // Left-to-Right Isolate
         private const char RLI = '\u2067';  // Right-to-Left Isolate
         private const char PDI = '\u2069';  // Pop Directional Isolate
+
+        /// <summary>
+        /// Event fired when user clicks feedback button. Args: (messageContent, isPositive)
+        /// </summary>
+        public event Action<string, bool> FeedbackRequested;
 
         public MessageDisplay(StackPanel messagePanel, ScrollViewer scrollViewer, Func<string, Style> styleResolver)
         {
@@ -45,18 +58,22 @@ namespace Structor.UI.Components
         public void AddUserMessage(string message)
         {
             var border = new Border { Style = _styleResolver("UserMessageStyle") };
-            var direction = TextDirectionHelper.GetTextDirection(message);
+            bool isRtl = TextDirectionHelper.ContainsRTL(message);
+            var direction = isRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+            // Set FlowDirection on border for proper RTL layout
+            border.FlowDirection = direction;
 
             var textBlock = new TextBlock
             {
-                Text = ProcessBiDiText(message, direction == FlowDirection.RightToLeft),
+                Text = ProcessBiDiText(message, isRtl),
                 Foreground = Brushes.White,
                 FontSize = 15,
                 TextWrapping = TextWrapping.Wrap,
                 LineHeight = 24,
                 FontFamily = PrimaryFont,
                 FlowDirection = direction,
-                TextAlignment = direction == FlowDirection.RightToLeft ? TextAlignment.Right : TextAlignment.Left
+                TextAlignment = isRtl ? TextAlignment.Right : TextAlignment.Left
             };
 
             border.Child = textBlock;
@@ -71,6 +88,13 @@ namespace Structor.UI.Components
         {
             var border = new Border { Style = _styleResolver("UserMessageStyle") };
             var stackPanel = new StackPanel();
+
+            // Determine RTL based on message content
+            bool isRtl = !string.IsNullOrWhiteSpace(message) && TextDirectionHelper.ContainsRTL(message);
+            var direction = isRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+            // Set FlowDirection on border for proper RTL layout
+            border.FlowDirection = direction;
 
             if (image != null)
             {
@@ -89,17 +113,16 @@ namespace Structor.UI.Components
 
             if (!string.IsNullOrWhiteSpace(message))
             {
-                var direction = TextDirectionHelper.GetTextDirection(message);
                 var textBlock = new TextBlock
                 {
-                    Text = ProcessBiDiText(message, direction == FlowDirection.RightToLeft),
+                    Text = ProcessBiDiText(message, isRtl),
                     Foreground = Brushes.White,
                     FontSize = 15,
                     TextWrapping = TextWrapping.Wrap,
                     LineHeight = 24,
                     FontFamily = PrimaryFont,
                     FlowDirection = direction,
-                    TextAlignment = direction == FlowDirection.RightToLeft ? TextAlignment.Right : TextAlignment.Left
+                    TextAlignment = isRtl ? TextAlignment.Right : TextAlignment.Left
                 };
                 stackPanel.Children.Add(textBlock);
             }
@@ -142,9 +165,19 @@ namespace Structor.UI.Components
             if (string.IsNullOrWhiteSpace(message))
                 return;
 
-            var border = new Border { Style = _styleResolver("AIMessageStyle") };
-            var stackPanel = new StackPanel();
+            // Determine overall message direction based on whether it contains RTL text
+            bool messageIsRtl = TextDirectionHelper.ContainsRTL(message);
+            var messageDirection = messageIsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
+            var border = new Border { Style = _styleResolver("AIMessageStyle") };
+
+            // Set FlowDirection on the border for proper RTL layout
+            border.FlowDirection = messageDirection;
+
+            var outerPanel = new StackPanel();
+
+            // Content panel for the message text
+            var contentPanel = new StackPanel();
             var lines = message.Split(new[] { "\n" }, StringSplitOptions.None);
 
             for (int i = 0; i < lines.Length; i++)
@@ -153,12 +186,13 @@ namespace Structor.UI.Components
 
                 if (string.IsNullOrWhiteSpace(line))
                 {
-                    stackPanel.Children.Add(new Border { Height = 10 });
+                    contentPanel.Children.Add(new Border { Height = 10 });
                     continue;
                 }
 
-                var direction = TextDirectionHelper.GetTextDirection(line);
-                bool isRtl = direction == FlowDirection.RightToLeft;
+                // For individual lines, detect direction (handles mixed content)
+                var lineDirection = TextDirectionHelper.GetTextDirection(line);
+                bool lineIsRtl = lineDirection == FlowDirection.RightToLeft;
 
                 var textBlock = new TextBlock
                 {
@@ -167,18 +201,174 @@ namespace Structor.UI.Components
                     TextWrapping = TextWrapping.Wrap,
                     LineHeight = 24,
                     FontFamily = PrimaryFont,
-                    FlowDirection = direction,
-                    TextAlignment = isRtl ? TextAlignment.Right : TextAlignment.Left,
+                    FlowDirection = lineDirection,
+                    TextAlignment = lineIsRtl ? TextAlignment.Right : TextAlignment.Left,
                     Margin = new Thickness(0, 0, 0, i < lines.Length - 1 ? 6 : 0)
                 };
 
-                AddFormattedContent(textBlock, line, isRtl);
-                stackPanel.Children.Add(textBlock);
+                AddFormattedContent(textBlock, line, lineIsRtl);
+                contentPanel.Children.Add(textBlock);
             }
 
-            border.Child = stackPanel;
+            outerPanel.Children.Add(contentPanel);
+
+            // Add feedback buttons panel - should follow message direction
+            var feedbackPanel = CreateFeedbackPanel(message);
+            // For RTL messages, feedback should be on the left
+            feedbackPanel.HorizontalAlignment = messageIsRtl ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            outerPanel.Children.Add(feedbackPanel);
+
+            border.Child = outerPanel;
             _messagePanel.Children.Add(border);
             ScrollToBottom();
+        }
+
+        /// <summary>
+        /// Creates the feedback buttons panel for AI messages
+        /// </summary>
+        private StackPanel CreateFeedbackPanel(string messageContent)
+        {
+            var panel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+
+            // Label
+            var label = new TextBlock
+            {
+                Text = "Was this helpful?",
+                Foreground = TextSecondary,
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            panel.Children.Add(label);
+
+            // Thumbs up button
+            var thumbsUpBtn = CreateFeedbackButton("👍", true, messageContent);
+            panel.Children.Add(thumbsUpBtn);
+
+            // Thumbs down button
+            var thumbsDownBtn = CreateFeedbackButton("👎", false, messageContent);
+            panel.Children.Add(thumbsDownBtn);
+
+            return panel;
+        }
+
+        /// <summary>
+        /// Creates a single feedback button
+        /// </summary>
+        private Button CreateFeedbackButton(string emoji, bool isPositive, string messageContent)
+        {
+            // Create a border to act as the button background with rounded corners
+            var border = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(39, 39, 42)), // #27272A - dark gray
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 4, 8, 4)
+            };
+
+            var textBlock = new TextBlock
+            {
+                Text = emoji,
+                FontSize = 16,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            border.Child = textBlock;
+
+            var button = new Button
+            {
+                Content = border,
+                Padding = new Thickness(0),
+                Margin = new Thickness(4, 0, 0, 0),
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Tag = new FeedbackButtonData { MessageContent = messageContent, IsPositive = isPositive }
+            };
+
+            // Remove focus visual
+            button.Resources.Add(SystemParameters.FocusVisualStyleKey, null);
+
+            // Create a simple control template to remove default button chrome
+            var template = new ControlTemplate(typeof(Button));
+            var contentPresenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            contentPresenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            contentPresenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            template.VisualTree = contentPresenter;
+            button.Template = template;
+
+            // Store border reference for hover effects
+            var hoverColor = isPositive ? FeedbackPositiveColor : FeedbackNegativeColor;
+            var normalBg = new SolidColorBrush(Color.FromRgb(39, 39, 42));
+            var hoverBg = isPositive
+                ? new SolidColorBrush(Color.FromRgb(16, 185, 129)) // Green
+                : new SolidColorBrush(Color.FromRgb(245, 158, 11)); // Amber
+
+            button.MouseEnter += (s, e) =>
+            {
+                if (button.Tag is FeedbackButtonData d && !d.IsClicked)
+                {
+                    border.Background = hoverBg;
+                }
+            };
+
+            button.MouseLeave += (s, e) =>
+            {
+                if (button.Tag is FeedbackButtonData d && !d.IsClicked)
+                {
+                    border.Background = normalBg;
+                }
+            };
+
+            button.Click += (s, e) => HandleFeedbackClick(button, border, textBlock, isPositive);
+
+            return button;
+        }
+
+        /// <summary>
+        /// Handles feedback button click
+        /// </summary>
+        private void HandleFeedbackClick(Button button, Border border, TextBlock textBlock, bool isPositive)
+        {
+            if (button.Tag is FeedbackButtonData data)
+            {
+                // Mark as clicked and update visual state
+                data.IsClicked = true;
+                textBlock.Text = "✓";
+                border.Background = isPositive ? FeedbackPositiveColor : FeedbackNegativeColor;
+                button.IsEnabled = false;
+
+                // Disable sibling button
+                if (button.Parent is StackPanel panel)
+                {
+                    foreach (var child in panel.Children)
+                    {
+                        if (child is Button siblingBtn && siblingBtn != button)
+                        {
+                            siblingBtn.IsEnabled = false;
+                            siblingBtn.Opacity = 0.4;
+                        }
+                    }
+                }
+
+                // Fire event
+                FeedbackRequested?.Invoke(data.MessageContent, data.IsPositive);
+            }
+        }
+
+        /// <summary>
+        /// Data stored in feedback button Tag
+        /// </summary>
+        private class FeedbackButtonData
+        {
+            public string MessageContent { get; set; }
+            public bool IsPositive { get; set; }
+            public bool IsClicked { get; set; }
         }
 
         /// <summary>

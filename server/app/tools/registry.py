@@ -82,6 +82,8 @@ class FunctionRegistry:
         cls._register_query("analyzeSlopedFloors", "floors", "slopes")
         cls._register_query("analyzeFloorOpenings", "floors", "openings")
         cls._register_query("getFloorOpenings", "floors", "openings")
+        cls._register_query("findMultiLoopFloors", "floors", "geometry")
+        cls._register_query("findFloorElevationChanges", "floors", "elevation")
 
         # Spatial queries
         cls._register_query("calculateElementVolume", "spatial", "volume")
@@ -89,6 +91,7 @@ class FunctionRegistry:
         cls._register_query("measureDistanceBetweenElements", "spatial", "distance")
         cls._register_query("findMultiLevelElements", "spatial", "disconnection")
         cls._register_query("findDisconnectedElements", "spatial", "disconnection")
+        cls._register_query("findHangingColumns", "spatial", "disconnection")
 
         # Context queries
         cls._register_query("getProjectStatistics", "context", "statistics")

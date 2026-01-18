@@ -183,6 +183,14 @@ namespace Structor.Services.FunctionRouting
                         args["maxResults"]?.ToObject<int>() ?? 50
                     );
 
+                case "findHangingColumns":
+                    return _queryFacade.FindHangingColumns(
+                        args["levelName"]?.ToString(),
+                        args["tolerance"]?.ToObject<double>() ?? 30,
+                        args["includeDetails"]?.ToObject<bool>() ?? true,
+                        args["maxResults"]?.ToObject<int>() ?? 50
+                    );
+
                 case "analyzeFloorConnections":
                     return _queryFacade.AnalyzeFloorConnections(
                         args["analysisType"]?.ToString(),
@@ -233,6 +241,21 @@ namespace Structor.Services.FunctionRouting
                     return _queryFacade.GetFloorOpenings(
                         args["floorId"]?.ToString(),
                         args["includeDetails"]?.ToObject<bool>() ?? true
+                    );
+
+                case "findMultiLoopFloors":
+                    return _queryFacade.FindMultiLoopFloors(
+                        args["levelName"]?.ToString(),
+                        args["includeDetails"]?.ToObject<bool>() ?? true,
+                        args["maxResults"]?.ToObject<int>() ?? 50
+                    );
+
+                case "findFloorElevationChanges":
+                    return _queryFacade.FindFloorElevationChanges(
+                        args["levelName"]?.ToString(),
+                        args["toleranceCm"]?.ToObject<double>() ?? 1,
+                        args["includeDetails"]?.ToObject<bool>() ?? true,
+                        args["maxResults"]?.ToObject<int>() ?? 50
                     );
 
                 case "getWallsWithGeometry":

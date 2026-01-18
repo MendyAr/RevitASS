@@ -114,8 +114,8 @@ async def get_conversation_id_from_session(session_id: str, user_id: str) -> str
     return new_conversation_id
 
 
-# Maximum timeout for entire background task (45 seconds - fail fast)
-BACKGROUND_TASK_TIMEOUT_SECONDS = 45.0
+# Maximum timeout for entire background task (90 seconds for complex operations)
+BACKGROUND_TASK_TIMEOUT_SECONDS = 90.0
 
 
 async def _load_conversation_history(repo, conversation_id: str) -> List[genai_types.Content]:

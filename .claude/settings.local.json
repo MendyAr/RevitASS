@@ -23,7 +23,8 @@
       "Bash(gcloud services enable:*)",
       "Bash(gcloud run deploy:*)",
       "Bash(docker build:*)",
-      "Bash(wc:*)"
+      "Bash(wc:*)",
+      "mcp__plugin_firebase_firebase__firestore_query_collection"
     ],
     "deny": [],
     "ask": []

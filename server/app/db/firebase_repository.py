@@ -417,6 +417,47 @@ class FirebaseRepository:
             if doc.to_dict().get('status') not in terminal_states
         ]
 
+    # ==================== Feedback ====================
+
+    async def create_feedback(
+        self,
+        conversation_id: str,
+        message_content: str,
+        rating: str,
+        context_messages: List[dict],
+        comment: Optional[str] = None
+    ) -> str:
+        """
+        Create a feedback document in Firestore.
+
+        Args:
+            conversation_id: The conversation ID
+            message_content: The AI message being rated
+            rating: 'positive' or 'negative'
+            context_messages: Last 10 messages for context
+            comment: Optional user comment
+
+        Returns:
+            The feedback document ID
+        """
+        now = _now()
+        feedback_ref = self.db.collection('feedback').document()
+
+        data = {
+            'user_id': self.user_id,
+            'conversation_id': conversation_id,
+            'message_content': message_content,
+            'rating': rating,
+            'comment': comment,
+            'context_messages': context_messages,
+            'created_at': now,
+        }
+        await feedback_ref.set(data)
+
+        logger.info(f"Created feedback {feedback_ref.id} for conversation {conversation_id}")
+
+        return feedback_ref.id
+
 
 def get_firebase_repository(user_id: str) -> FirebaseRepository:
     """Factory function to create a repository for a Firebase user."""

@@ -88,3 +88,20 @@ class ResumeConversationRequest(BaseModel):
 class UpdateConversationRequest(BaseModel):
     """Request to update conversation metadata"""
     title: str = Field(..., description="New title for the conversation")
+
+
+# ==================== Feedback API Requests ====================
+
+class ContextMessageItem(BaseModel):
+    """A message in the feedback context"""
+    role: str = Field(..., description="Message role: user or assistant")
+    content: str = Field(..., description="Message content")
+
+
+class SubmitFeedbackRequest(BaseModel):
+    """Request to submit feedback on an AI response"""
+    conversation_id: str = Field(..., description="Conversation ID")
+    message_content: str = Field(..., description="The AI message being rated")
+    rating: str = Field(..., description="Rating: positive or negative")
+    comment: Optional[str] = Field(default=None, description="Optional user comment")
+    context_messages: List[ContextMessageItem] = Field(..., description="Last 10 messages for context")

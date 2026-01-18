@@ -295,6 +295,18 @@ namespace Structor.Queries
         public string GetFloorOpenings(string floorId, bool includeDetails = true) =>
             FloorOpeningsAnalyzer.GetFloorOpenings(floorId, includeDetails);
 
+        /// <summary>
+        /// Finds floors with multiple separate boundary loops (רצפות מרובות לולאות נפרדות)
+        /// </summary>
+        public string FindMultiLoopFloors(string levelName = null, bool includeDetails = true, int maxResults = 50) =>
+            FloorOpeningsAnalyzer.FindMultiLoopFloors(levelName, includeDetails, maxResults);
+
+        /// <summary>
+        /// Finds elevation changes between floors on the same level (שינויי מפלסים באותו מפלס)
+        /// </summary>
+        public string FindFloorElevationChanges(string levelName = null, double toleranceCm = 1, bool includeDetails = true, int maxResults = 50) =>
+            FloorAnalyzer.FindFloorElevationChanges(levelName, toleranceCm, includeDetails, maxResults);
+
         #endregion
 
         #region Convenience Methods - Spatial
@@ -329,6 +341,12 @@ namespace Structor.Queries
         /// </summary>
         public string FindDisconnectedElements(string checkType, string levelName = null, double toleranceCm = 10, bool includeDetails = true, int maxResults = 50) =>
             DisconnectionDetector.FindDisconnectedElements(checkType, levelName, toleranceCm, includeDetails, maxResults);
+
+        /// <summary>
+        /// Finds hanging columns (עמודים תלויים) - columns on floors without structural support below
+        /// </summary>
+        public string FindHangingColumns(string levelName = null, double toleranceCm = 30, bool includeDetails = true, int maxResults = 50) =>
+            DisconnectionDetector.FindHangingColumns(levelName, toleranceCm, includeDetails, maxResults);
 
         #endregion
     }

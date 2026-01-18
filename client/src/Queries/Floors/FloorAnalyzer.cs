@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Autodesk.Revit.DB;
@@ -231,6 +232,259 @@ namespace Structor.Queries.Floors
             catch
             {
                 return 1;
+            }
+        }
+
+        /// <summary>
+        /// Finds elevation changes between floors on the same level (שינויי מפלסים באותו מפלס).
+        /// Detects when two or more floors are assigned to the same Revit level but have different actual elevations.
+        /// </summary>
+        public string FindFloorElevationChanges(string levelName = null, double toleranceCm = 1, bool includeDetails = true, int maxResults = 50)
+        {
+            try
+            {
+                var result = new StringBuilder();
+                double toleranceFt = toleranceCm / 30.48; // Convert cm to feet
+
+                result.AppendLine("=== FLOOR ELEVATION CHANGES ANALYSIS (שינויי מפלסים באותו מפלס) ===");
+                result.AppendLine();
+                result.AppendLine("Definition: Floors assigned to the SAME level but with DIFFERENT actual elevations.");
+                result.AppendLine($"Tolerance: {toleranceCm} cm (differences smaller than this are ignored)");
+                result.AppendLine();
+
+                // Get all levels
+                var levels = new FilteredElementCollector(_doc)
+                    .OfClass(typeof(Level))
+                    .Cast<Level>()
+                    .OrderBy(l => l.Elevation)
+                    .ToList();
+
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    var specificLevel = levels.FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
+                    if (specificLevel == null)
+                    {
+                        return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";
+                    }
+                    levels = new List<Level> { specificLevel };
+                    result.AppendLine($"Checking level: {levelName}");
+                    result.AppendLine();
+                }
+
+                // Get all floors grouped by their assigned level
+                var allFloors = new FilteredElementCollector(_doc)
+                    .OfClass(typeof(Floor))
+                    .WhereElementIsNotElementType()
+                    .Cast<Floor>()
+                    .ToList();
+
+                if (allFloors.Count == 0)
+                {
+                    return "No floors found in the project.";
+                }
+
+                // Group floors by their level assignment
+                var floorsGroupedByLevel = new Dictionary<string, List<(Floor floor, double topElevation)>>();
+
+                foreach (var floor in allFloors)
+                {
+                    string floorLevelName = GetFloorLevelName(floor);
+                    double topElevation = GetFloorTopElevation(floor);
+
+                    if (!floorsGroupedByLevel.ContainsKey(floorLevelName))
+                    {
+                        floorsGroupedByLevel[floorLevelName] = new List<(Floor, double)>();
+                    }
+                    floorsGroupedByLevel[floorLevelName].Add((floor, topElevation));
+                }
+
+                // Filter to only levels we're checking
+                if (!string.IsNullOrEmpty(levelName))
+                {
+                    floorsGroupedByLevel = floorsGroupedByLevel
+                        .Where(kvp => kvp.Key.Equals(levelName, StringComparison.OrdinalIgnoreCase))
+                        .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+                }
+
+                // Find levels with elevation changes
+                var levelsWithChanges = new List<(string levelName, List<(Floor floor, double elevation)> floors, double minElev, double maxElev, double difference)>();
+                int totalFloorsChecked = 0;
+                int levelsWithMultipleFloors = 0;
+
+                foreach (var kvp in floorsGroupedByLevel)
+                {
+                    var floorsOnLevel = kvp.Value;
+                    totalFloorsChecked += floorsOnLevel.Count;
+
+                    if (floorsOnLevel.Count < 2)
+                        continue; // Need at least 2 floors to compare
+
+                    levelsWithMultipleFloors++;
+
+                    double minElevation = floorsOnLevel.Min(f => f.topElevation);
+                    double maxElevation = floorsOnLevel.Max(f => f.topElevation);
+                    double elevationDiff = maxElevation - minElevation;
+
+                    // Check if difference exceeds tolerance
+                    if (elevationDiff > toleranceFt)
+                    {
+                        levelsWithChanges.Add((kvp.Key, floorsOnLevel, minElevation, maxElevation, elevationDiff));
+                    }
+                }
+
+                // Summary
+                result.AppendLine("=== SUMMARY ===");
+                result.AppendLine($"Total floors analyzed: {totalFloorsChecked}");
+                result.AppendLine($"Levels with 2+ floors: {levelsWithMultipleFloors}");
+                result.AppendLine($"Levels with elevation changes: {levelsWithChanges.Count}");
+                result.AppendLine();
+
+                if (levelsWithChanges.Count == 0)
+                {
+                    result.AppendLine("✓ No elevation changes detected!");
+                    result.AppendLine();
+                    result.AppendLine("All floors on the same level have consistent elevations (within tolerance).");
+                    return result.ToString();
+                }
+
+                result.AppendLine($"⚠ Found {levelsWithChanges.Count} LEVEL(S) WITH ELEVATION CHANGES:");
+                result.AppendLine();
+
+                int displayCount = 0;
+                foreach (var levelData in levelsWithChanges.OrderByDescending(l => l.difference).Take(maxResults))
+                {
+                    displayCount++;
+                    double diffCm = levelData.difference * 30.48;
+                    double diffMm = levelData.difference * 304.8;
+
+                    result.AppendLine($"[{displayCount}] Level: {levelData.levelName}");
+                    result.AppendLine($"    Floors on this level: {levelData.floors.Count}");
+                    result.AppendLine($"    Elevation range: {levelData.minElev * 0.3048:F3}m to {levelData.maxElev * 0.3048:F3}m");
+                    result.AppendLine($"    ⚠ ELEVATION DIFFERENCE: {diffCm:F1} cm ({diffMm:F0} mm)");
+
+                    if (includeDetails)
+                    {
+                        result.AppendLine();
+                        result.AppendLine("    Floor Details:");
+
+                        // Group floors by their elevation
+                        var floorsByElevation = levelData.floors
+                            .GroupBy(f => Math.Round(f.elevation * 304.8)) // Group by mm to avoid floating point issues
+                            .OrderBy(g => g.Key)
+                            .ToList();
+
+                        foreach (var elevGroup in floorsByElevation)
+                        {
+                            double elevM = elevGroup.First().elevation * 0.3048;
+                            result.AppendLine($"      At elevation {elevM:F3}m ({elevGroup.Count()} floor(s)):");
+
+                            foreach (var (floor, elev) in elevGroup)
+                            {
+                                result.AppendLine($"        • Floor ID: {floor.Id.Value}");
+                                result.AppendLine($"          Type: {GetFloorTypeName(floor)}");
+                                result.AppendLine($"          Area: {GetFloorArea(floor):F2} m²");
+                            }
+                        }
+                    }
+
+                    result.AppendLine();
+                }
+
+                if (levelsWithChanges.Count > maxResults)
+                {
+                    result.AppendLine($"... and {levelsWithChanges.Count - maxResults} more levels with elevation changes");
+                    result.AppendLine();
+                }
+
+                result.AppendLine("=== RECOMMENDATION ===");
+                result.AppendLine("Elevation changes on the same level may indicate:");
+                result.AppendLine("- Intentional split-level design (document if valid)");
+                result.AppendLine("- Modeling error (floors assigned to wrong level)");
+                result.AppendLine("- Stepped floor transitions or sunken areas");
+                result.AppendLine("Consider reviewing and verifying these floors.");
+
+                return result.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error finding floor elevation changes: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Gets the top surface elevation of a floor in feet
+        /// </summary>
+        private double GetFloorTopElevation(Floor floor)
+        {
+            try
+            {
+                var bbox = floor.get_BoundingBox(null);
+                if (bbox != null)
+                {
+                    return bbox.Max.Z;
+                }
+
+                // Fallback to geometry
+                var geomOptions = new Options();
+                var geomElem = floor.get_Geometry(geomOptions);
+                if (geomElem != null)
+                {
+                    foreach (var geomObj in geomElem)
+                    {
+                        if (geomObj is Solid solid && solid.Volume > 0)
+                        {
+                            foreach (Face face in solid.Faces)
+                            {
+                                if (face is PlanarFace pf && Math.Abs(pf.FaceNormal.Z - 1) < 0.01)
+                                {
+                                    // Top face - get any point's Z
+                                    var edgeLoop = face.EdgeLoops.get_Item(0);
+                                    var edge = edgeLoop.get_Item(0) as Edge;
+                                    if (edge != null)
+                                    {
+                                        return edge.AsCurve().GetEndPoint(0).Z;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                return 0;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Gets the level name assigned to a floor
+        /// </summary>
+        private string GetFloorLevelName(Floor floor)
+        {
+            try
+            {
+                var levelParam = floor.get_Parameter(BuiltInParameter.LEVEL_PARAM);
+                if (levelParam != null && levelParam.HasValue)
+                {
+                    var level = _doc.GetElement(levelParam.AsElementId()) as Level;
+                    if (level != null) return level.Name;
+                }
+
+                // Try schedule level parameter
+                var scheduleLevelParam = floor.get_Parameter(BuiltInParameter.SCHEDULE_LEVEL_PARAM);
+                if (scheduleLevelParam != null && scheduleLevelParam.HasValue)
+                {
+                    var level = _doc.GetElement(scheduleLevelParam.AsElementId()) as Level;
+                    if (level != null) return level.Name;
+                }
+
+                return "Unknown Level";
+            }
+            catch
+            {
+                return "Unknown Level";
             }
         }
 

@@ -371,6 +371,39 @@ namespace Structor.Services
 
         #endregion
 
+        #region Feedback API
+
+        /// <summary>
+        /// Submit feedback on an AI response
+        /// </summary>
+        public async Task<FeedbackResponse> SubmitFeedbackAsync(
+            string conversationId,
+            string messageContent,
+            bool isPositive,
+            System.Collections.Generic.List<ContextMessage> contextMessages,
+            string comment = null,
+            CancellationToken cancellationToken = default)
+        {
+            var request = new
+            {
+                conversation_id = conversationId,
+                message_content = messageContent,
+                rating = isPositive ? "positive" : "negative",
+                comment = comment,
+                context_messages = contextMessages
+            };
+
+            var response = await PostAsync("/feedback", request, cancellationToken);
+
+            return new FeedbackResponse
+            {
+                Id = response["id"]?.ToString(),
+                CreatedAt = response["created_at"]?.ToObject<DateTime>() ?? DateTime.UtcNow
+            };
+        }
+
+        #endregion
+
         #region HTTP Helpers
 
         private async Task<JToken> GetAsync(
@@ -599,5 +632,26 @@ namespace Structor.Services
         public bool IsUser => Role == "user";
         public bool IsAssistant => Role == "assistant";
         public bool IsSystem => Role == "system";
+    }
+
+    /// <summary>
+    /// Context message for feedback submission
+    /// </summary>
+    public class ContextMessage
+    {
+        [JsonProperty("role")]
+        public string Role { get; set; }
+
+        [JsonProperty("content")]
+        public string Content { get; set; }
+    }
+
+    /// <summary>
+    /// Response from feedback submission
+    /// </summary>
+    public class FeedbackResponse
+    {
+        public string Id { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 }

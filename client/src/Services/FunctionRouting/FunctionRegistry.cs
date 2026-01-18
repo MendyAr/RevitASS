@@ -43,13 +43,16 @@ namespace Structor.Services.FunctionRouting
             "analyzeSlopedFloors",
             "analyzeFloorOpenings",
             "getFloorOpenings",
+            "findMultiLoopFloors",
+            "findFloorElevationChanges",
 
             // Spatial analysis
             "calculateElementVolume",
             "findOverlappingElements",
             "measureDistanceBetweenElements",
             "findMultiLevelElements",
-            "findDisconnectedElements"
+            "findDisconnectedElements",
+            "findHangingColumns"
         };
 
         /// <summary>

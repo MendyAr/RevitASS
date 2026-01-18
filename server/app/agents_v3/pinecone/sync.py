@@ -8,6 +8,7 @@ import asyncio
 import logging
 import sys
 import os
+from typing import Dict, Any
 
 # Add project root to path
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
@@ -167,5 +168,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    from typing import Dict, Any
     asyncio.run(main())

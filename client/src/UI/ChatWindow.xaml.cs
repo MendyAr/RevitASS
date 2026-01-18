@@ -61,6 +61,11 @@ namespace Structor
         private string _currentConversationId;
         private System.Collections.Generic.List<ConversationSummary> _conversations;
 
+        // Feedback feature - track messages for context
+        private System.Collections.Generic.List<ContextMessage> _messageHistory = new System.Collections.Generic.List<ContextMessage>();
+        private string _pendingFeedbackMessage;
+        private bool _pendingFeedbackIsPositive;
+
         #endregion
 
         #region Constructor
@@ -112,6 +117,9 @@ namespace Structor
 
             // Wire up image handler events
             _imageHandler.ImageAttachmentChanged += OnImageAttachmentChanged;
+
+            // Wire up feedback event from MessageDisplay
+            _messageDisplay.FeedbackRequested += OnFeedbackRequested;
 
             // Wire up UI input events
             TxtInput.TextChanged += OnInputTextChanged;
@@ -357,7 +365,7 @@ namespace Structor
         private async Task InitializeConnectionAsync()
         {
             // Use a timeout for the entire connection flow
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
 
             try
             {
@@ -384,17 +392,19 @@ namespace Structor
                     return;
                 }
 
-                // Create session with cloud API (with timeout)
+                // Create session with cloud API (longer timeout for cold starts)
+                // Note: Server may need 20-30s on cold start, so we use a generous timeout
                 var sessionTask = _apiClient.CreateSessionAsync(
                     projectContext,
                     settings.PreferredLanguage
                 );
-                var sessionCompleted = await Task.WhenAny(sessionTask, Task.Delay(TimeSpan.FromSeconds(15), cts.Token));
+                var sessionCompleted = await Task.WhenAny(sessionTask, Task.Delay(TimeSpan.FromSeconds(40), cts.Token));
 
                 if (sessionCompleted != sessionTask)
                 {
-                    UpdateConnectionStatus(false, "Timeout");
-                    _messageDisplay.AddSystemMessage("Server connection timed out. Please try again.");
+                    // Session still pending - don't show error, it may complete via event
+                    // Just update status to show we're still waiting
+                    UpdateConnectionStatus(false, "Connecting...");
                     return;
                 }
 
@@ -403,7 +413,6 @@ namespace Structor
                 {
                     UpdateConnectionStatus(false, "Offline");
                     _messageDisplay.AddSystemMessage("Failed to connect to cloud server");
-                    _messageDisplay.AddSystemMessage($"Check settings at: %AppData%\\Structor\\settings.json");
                 }
             }
             catch (OperationCanceledException)
@@ -424,12 +433,14 @@ namespace Structor
             {
                 if (connected)
                 {
-                    StatusIndicator.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // Green
+                    StatusIndicator.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // #10B981 Emerald
+                    StatusPulse.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
                     StatusText.Text = text ?? "Connected";
                 }
                 else
                 {
-                    StatusIndicator.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // Red
+                    StatusIndicator.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // #EF4444 Red
+                    StatusPulse.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68));
                     StatusText.Text = text ?? "Disconnected";
                 }
             });
@@ -445,7 +456,12 @@ namespace Structor
             {
                 _isInitialized = true;
                 UpdateConnectionStatus(true, "Ready");
-                _messageDisplay.AddSystemMessage("Ready! Ask me anything about your Revit project.");
+
+                // Show welcome panel if no messages exist
+                if (MessagePanel.Children.Count == 0)
+                {
+                    WelcomePanel.Visibility = Visibility.Visible;
+                }
             });
         }
 
@@ -564,6 +580,7 @@ namespace Structor
                     if (!string.IsNullOrEmpty(e.Result.Result))
                     {
                         _messageDisplay.AddAIMessage(e.Result.Result);
+                        TrackMessage("assistant", e.Result.Result);
                     }
                 }
                 else
@@ -604,6 +621,9 @@ namespace Structor
                 return;
             }
 
+            // Hide welcome panel when first message is sent
+            WelcomePanel.Visibility = Visibility.Collapsed;
+
             var token = await GetValidAccessTokenAsync();
             if (string.IsNullOrWhiteSpace(token))
             {
@@ -623,6 +643,9 @@ namespace Structor
             {
                 _messageDisplay.AddUserMessage(userText);
             }
+
+            // Track message for feedback context
+            TrackMessage("user", userText);
 
             // Clear input and image
             TxtInput.Clear();
@@ -781,6 +804,7 @@ namespace Structor
                 else if (response.IsText)
                 {
                     _messageDisplay.AddAIMessage(response.Content);
+                    TrackMessage("assistant", response.Content);
                     return;
                 }
                 else if (response.IsFunctionCall)
@@ -995,6 +1019,15 @@ namespace Structor
             _imageHandler.ClearAttachedImage();
         }
 
+        private async void SuggestionChip_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is string suggestionText)
+            {
+                TxtInput.Text = suggestionText;
+                await SendMessage();
+            }
+        }
+
         private void BtnCollapseTimeline_Click(object sender, RoutedEventArgs e)
         {
             TimelinePanelContainer.Visibility = Visibility.Collapsed;
@@ -1046,7 +1079,7 @@ namespace Structor
 
             if (_sidebarExpanded)
             {
-                SidebarColumn.Width = new GridLength(260);
+                SidebarColumn.Width = new GridLength(280);
                 SidebarPanel.Visibility = Visibility.Visible;
 
                 // Load conversations when opening sidebar
@@ -1065,8 +1098,12 @@ namespace Structor
             _currentConversationId = null;
             _currentTaskId = null;
 
-            // Clear chat UI
+            // Clear chat UI and message history
             MessagePanel.Children.Clear();
+            _messageHistory.Clear();
+
+            // Show welcome panel for new chat
+            WelcomePanel.Visibility = Visibility.Visible;
 
             // Create new session
             await InitializeConnectionAsync();
@@ -1075,9 +1112,6 @@ namespace Structor
             _sidebarExpanded = false;
             SidebarColumn.Width = new GridLength(0);
             SidebarPanel.Visibility = Visibility.Collapsed;
-
-            // Add welcome message
-            _messageDisplay.AddSystemMessage("New conversation started. How can I help you?");
 
             TxtInput.Focus();
         }
@@ -1130,20 +1164,45 @@ namespace Structor
             };
             button.Click += OnConversationItemClick;
 
-            var grid = new Grid();
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var mainGrid = new Grid();
+            mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            // Chat icon
+            var iconBorder = new Border
+            {
+                Width = 32,
+                Height = 32,
+                CornerRadius = new CornerRadius(8),
+                Background = new SolidColorBrush(Color.FromRgb(31, 31, 35)),
+                Margin = new Thickness(0, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var iconText = new TextBlock
+            {
+                Text = "💬",
+                FontSize = 14,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            iconBorder.Child = iconText;
+            Grid.SetColumn(iconBorder, 0);
+            mainGrid.Children.Add(iconBorder);
+
+            // Text content
+            var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(textStack, 1);
 
             // Title
             var title = new TextBlock
             {
-                Text = TruncateText(conversation.Title, 30),
+                Text = TruncateText(conversation.Title ?? "Chat", 28),
                 FontSize = 13,
+                FontWeight = FontWeights.Medium,
                 Foreground = new SolidColorBrush(Color.FromRgb(250, 250, 250)),
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
-            Grid.SetRow(title, 0);
-            grid.Children.Add(title);
+            textStack.Children.Add(title);
 
             // Date
             var dateText = FormatConversationDate(conversation.UpdatedAt);
@@ -1151,18 +1210,23 @@ namespace Structor
             {
                 Text = dateText,
                 FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(82, 82, 91)),
+                Foreground = new SolidColorBrush(Color.FromRgb(113, 113, 122)),
                 Margin = new Thickness(0, 2, 0, 0)
             };
-            Grid.SetRow(date, 1);
-            grid.Children.Add(date);
+            textStack.Children.Add(date);
 
-            button.Content = grid;
+            mainGrid.Children.Add(textStack);
+            button.Content = mainGrid;
 
             // Highlight current conversation
             if (conversation.Id == _currentConversationId)
             {
-                button.Background = new SolidColorBrush(Color.FromRgb(31, 31, 31));
+                button.Background = new SolidColorBrush(Color.FromRgb(24, 24, 27));
+                iconBorder.Background = new LinearGradientBrush(
+                    Color.FromRgb(124, 58, 237),
+                    Color.FromRgb(236, 72, 153),
+                    45
+                );
             }
 
             return button;
@@ -1203,8 +1267,12 @@ namespace Structor
                 // Load message history
                 var conversation = await _apiClient.GetConversationAsync(conversationId);
 
-                // Clear and repopulate chat UI
+                // Hide welcome panel and clear chat UI
+                WelcomePanel.Visibility = Visibility.Collapsed;
                 MessagePanel.Children.Clear();
+
+                // Clear and rebuild message history for feedback context
+                _messageHistory.Clear();
 
                 if (conversation.Messages != null)
                 {
@@ -1213,10 +1281,12 @@ namespace Structor
                         if (msg.IsUser)
                         {
                             _messageDisplay.AddUserMessage(msg.Content);
+                            TrackMessage("user", msg.Content);
                         }
                         else if (msg.IsAssistant)
                         {
                             _messageDisplay.AddAIMessage(msg.Content);
+                            TrackMessage("assistant", msg.Content);
                         }
                         else if (msg.IsSystem)
                         {
@@ -1330,20 +1400,20 @@ namespace Structor
             switch (step.Status)
             {
                 case "completed":
-                    indicator.Fill = new SolidColorBrush(Color.FromRgb(34, 197, 94)); // Green
+                    indicator.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // #10B981 Emerald
                     break;
                 case "running":
                 case "awaiting_tool":
-                    indicator.Fill = new SolidColorBrush(Color.FromRgb(99, 102, 241)); // Blue
+                    indicator.Fill = new SolidColorBrush(Color.FromRgb(124, 58, 237)); // #7C3AED Purple
                     break;
                 case "awaiting_confirmation":
-                    indicator.Fill = new SolidColorBrush(Color.FromRgb(251, 191, 36)); // Yellow
+                    indicator.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11)); // #F59E0B Amber
                     break;
                 case "failed":
-                    indicator.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // Red
+                    indicator.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // #EF4444 Red
                     break;
                 default:
-                    indicator.Fill = new SolidColorBrush(Color.FromRgb(63, 63, 70)); // Dark gray
+                    indicator.Fill = new SolidColorBrush(Color.FromRgb(63, 63, 70)); // #3F3F46 Dark gray
                     break;
             }
             Grid.SetColumn(indicator, 0);
@@ -1524,6 +1594,11 @@ namespace Structor
                 {
                     _imageHandler.ImageAttachmentChanged -= OnImageAttachmentChanged;
                 }
+
+                if (_messageDisplay != null)
+                {
+                    _messageDisplay.FeedbackRequested -= OnFeedbackRequested;
+                }
             }
             catch
             {
@@ -1578,6 +1653,123 @@ namespace Structor
         protected override void OnClosed(EventArgs e)
         {
             base.OnClosed(e);
+        }
+
+        #endregion
+
+        #region Feedback
+
+        /// <summary>
+        /// Track a message for feedback context
+        /// </summary>
+        private void TrackMessage(string role, string content)
+        {
+            _messageHistory.Add(new ContextMessage { Role = role, Content = content });
+
+            // Keep only last 10 messages
+            while (_messageHistory.Count > 10)
+            {
+                _messageHistory.RemoveAt(0);
+            }
+        }
+
+        /// <summary>
+        /// Called when user clicks feedback button on a message
+        /// </summary>
+        private void OnFeedbackRequested(string messageContent, bool isPositive)
+        {
+            _pendingFeedbackMessage = messageContent;
+            _pendingFeedbackIsPositive = isPositive;
+
+            // Update dialog UI
+            FeedbackEmoji.Text = isPositive ? "\uD83D\uDC4D" : "\uD83D\uDC4E";
+            FeedbackTitle.Text = isPositive ? "Thanks for the positive feedback!" : "Sorry to hear that!";
+            FeedbackCommentBox.Text = "";
+
+            // Show dialog
+            FeedbackOverlay.Visibility = Visibility.Visible;
+            FeedbackCommentBox.Focus();
+        }
+
+        /// <summary>
+        /// Close feedback dialog when clicking outside
+        /// </summary>
+        private void FeedbackOverlay_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            // Close dialog when clicking on the backdrop
+            HideFeedbackDialog();
+        }
+
+        /// <summary>
+        /// Submit feedback without comment
+        /// </summary>
+        private async void BtnFeedbackSkip_Click(object sender, RoutedEventArgs e)
+        {
+            await SubmitFeedbackAsync(null);
+        }
+
+        /// <summary>
+        /// Submit feedback with comment
+        /// </summary>
+        private async void BtnFeedbackSubmit_Click(object sender, RoutedEventArgs e)
+        {
+            var comment = string.IsNullOrWhiteSpace(FeedbackCommentBox.Text) ? null : FeedbackCommentBox.Text.Trim();
+            await SubmitFeedbackAsync(comment);
+        }
+
+        /// <summary>
+        /// Submit feedback to API
+        /// </summary>
+        private async Task SubmitFeedbackAsync(string comment)
+        {
+            try
+            {
+                // Disable buttons during submission
+                BtnFeedbackSkip.IsEnabled = false;
+                BtnFeedbackSubmit.IsEnabled = false;
+
+                // Get conversation ID - use current or session's conversation
+                var conversationId = _currentConversationId ?? _apiClient.SessionId;
+                if (string.IsNullOrEmpty(conversationId))
+                {
+                    _messageDisplay.AddSystemMessage("Cannot submit feedback: no active conversation");
+                    HideFeedbackDialog();
+                    return;
+                }
+
+                // Create copy of message history for context
+                var contextMessages = new System.Collections.Generic.List<ContextMessage>(_messageHistory);
+
+                // Submit feedback
+                await _apiClient.SubmitFeedbackAsync(
+                    conversationId,
+                    _pendingFeedbackMessage,
+                    _pendingFeedbackIsPositive,
+                    contextMessages,
+                    comment
+                );
+
+                HideFeedbackDialog();
+            }
+            catch (Exception ex)
+            {
+                _messageDisplay.AddSystemMessage($"Failed to submit feedback: {ex.Message}");
+                HideFeedbackDialog();
+            }
+            finally
+            {
+                BtnFeedbackSkip.IsEnabled = true;
+                BtnFeedbackSubmit.IsEnabled = true;
+            }
+        }
+
+        /// <summary>
+        /// Hide the feedback dialog
+        /// </summary>
+        private void HideFeedbackDialog()
+        {
+            FeedbackOverlay.Visibility = Visibility.Collapsed;
+            _pendingFeedbackMessage = null;
         }
 
         #endregion

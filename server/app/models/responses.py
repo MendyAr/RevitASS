@@ -137,3 +137,11 @@ class ConversationDetail(BaseModel):
     created_at: datetime
     updated_at: datetime
     messages: List[MessageInfo] = Field(default_factory=list)
+
+
+# ==================== Feedback API Responses ====================
+
+class FeedbackResponse(BaseModel):
+    """Response after submitting feedback"""
+    id: str = Field(..., description="Feedback document ID")
+    created_at: datetime = Field(..., description="Timestamp when feedback was created")

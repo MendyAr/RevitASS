@@ -4,6 +4,51 @@ Disconnection detection tools - Finding floating/unsupported and multi-level ele
 
 DISCONNECTION_TOOLS = [
     {
+        "name": "findHangingColumns",
+        "description": """Finds 'hanging columns' (עמודים תלויים) - columns that sit on a floor but have NO structural support (wall or column) continuing below that floor.
+
+DEFINITION: A column is 'hanging' (תלוי) when:
+1. The column is positioned on a floor slab
+2. There is NO wall or column directly below that floor at the same XY position that would continue the load path downward
+
+A column is NOT hanging when:
+1. There IS a wall or column below the floor that the column sits on
+2. The structural support continues through/below the floor slab
+
+Use this tool when user asks about:
+- Hanging columns / עמודים תלויים
+- Floating columns / עמודים צפים
+- Columns without support below / עמודים ללא תמיכה מתחת
+- Structural continuity check for columns
+- Columns that don't continue to the level below
+- Load path discontinuities in columns""",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "levelName": {
+                    "type": "string",
+                    "description": "Optional level name to limit check to specific level. If not provided, checks all levels."
+                },
+                "tolerance": {
+                    "type": "number",
+                    "description": "Distance tolerance in cm for considering elements as aligned (default 30cm)",
+                    "default": 30
+                },
+                "includeDetails": {
+                    "type": "boolean",
+                    "description": "Whether to include detailed info about each hanging column (default true)",
+                    "default": True
+                },
+                "maxResults": {
+                    "type": "integer",
+                    "description": "Maximum number of results to return (default 50)",
+                    "default": 50
+                }
+            },
+            "required": []
+        }
+    },
+    {
         "name": "findMultiLevelElements",
         "description": "Finds elements that span across multiple levels (e.g., walls that go through 2+ floors, columns spanning multiple stories). Use when user asks about elements spanning levels, multi-story walls/columns, elements on multiple floors, or 'קיר שמתקיים ביותר ממפלס אחד' / 'עמוד שעובר בין קומות' in Hebrew. Also detects the base and top constraints of elements.",
         "parameters": {

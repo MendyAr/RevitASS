@@ -177,6 +177,9 @@ namespace Structor.Commands
         public string ShowElementsByIds(string[] elementIds)
             => _viewVisibilityManager.ShowElementsByIds(elementIds);
 
+        public string SelectElements(string[] elementIds, bool clearExisting = true)
+            => _viewVisibilityManager.SelectElements(elementIds, clearExisting);
+
         #endregion
     }
 }

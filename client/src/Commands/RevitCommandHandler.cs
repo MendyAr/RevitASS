@@ -331,6 +331,12 @@ namespace Structor.Commands
                         args["elementIds"]?.ToObject<string[]>() ?? new string[0]
                     );
 
+                case "selectElements":
+                    return _facade.SelectElements(
+                        args["elementIds"]?.ToObject<string[]>() ?? new string[0],
+                        args["clearExisting"]?.ToObject<bool>() ?? true
+                    );
+
                 // Wall profile commands
                 case "resetWallProfile":
                     return _facade.ResetWallProfile(

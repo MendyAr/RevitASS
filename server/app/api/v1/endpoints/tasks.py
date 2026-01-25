@@ -125,6 +125,8 @@ async def _load_conversation_history(repo, conversation_id: str) -> List[genai_t
     Gemini Chat API is stateless - full history must be sent each request.
     Google's implicit caching automatically optimizes repeated prefixes.
 
+    Preserves function call metadata when available for proper multi-turn context.
+
     Args:
         repo: DataConnectRepository instance
         conversation_id: The conversation to load history from
@@ -142,10 +144,37 @@ async def _load_conversation_history(repo, conversation_id: str) -> List[genai_t
         for msg in messages:
             # Map MessageRole to Gemini role ("user" or "model")
             role = "user" if msg.role == MessageRole.USER else "model"
-            history.append(genai_types.Content(
-                role=role,
-                parts=[genai_types.Part(text=msg.content)]
-            ))
+
+            parts = []
+
+            # Check for function call metadata (stored in message metadata)
+            metadata = getattr(msg, 'metadata', None)
+            if metadata:
+                # Reconstruct function call parts if present
+                function_calls = metadata.get('function_calls', [])
+                for fc in function_calls:
+                    if fc.get('name'):
+                        parts.append(genai_types.Part.from_function_call(
+                            name=fc['name'],
+                            args=fc.get('args', {})
+                        ))
+
+                # Reconstruct function response parts if present
+                function_responses = metadata.get('function_responses', [])
+                for fr in function_responses:
+                    if fr.get('name'):
+                        parts.append(genai_types.Part.from_function_response(
+                            name=fr['name'],
+                            response=fr.get('response', {})
+                        ))
+
+            # Add text content (always include if present)
+            if msg.content:
+                parts.append(genai_types.Part(text=msg.content))
+
+            # Only add to history if we have parts
+            if parts:
+                history.append(genai_types.Content(role=role, parts=parts))
 
         logger.info(f"Loaded {len(history)} messages for conversation {conversation_id}")
         return history

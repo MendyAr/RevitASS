@@ -46,6 +46,9 @@ namespace Structor.Services.FunctionRouting
             "findMultiLoopFloors",
             "findFloorElevationChanges",
 
+            // Beam queries
+            "findSlopedBeams",
+
             // Spatial analysis
             "calculateElementVolume",
             "findOverlappingElements",
@@ -96,7 +99,8 @@ namespace Structor.Services.FunctionRouting
             // View visibility (element-level)
             "isolateElements",
             "hideElements",
-            "showElements"
+            "showElements",
+            "selectElements"
         };
 
         /// <summary>

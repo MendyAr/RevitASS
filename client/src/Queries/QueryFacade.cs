@@ -6,6 +6,7 @@ using Structor.Queries.Elements;
 using Structor.Queries.Listing;
 using Structor.Queries.Walls;
 using Structor.Queries.Floors;
+using Structor.Queries.Beams;
 using Structor.Queries.Spatial;
 
 namespace Structor.Queries
@@ -42,6 +43,9 @@ namespace Structor.Queries
         private FloorConnectionAnalyzer _floorConnections;
         private SlopedFloorAnalyzer _slopedFloorAnalyzer;
         private FloorOpeningsAnalyzer _floorOpeningsAnalyzer;
+
+        // Beam analyzers
+        private SlopedBeamAnalyzer _slopedBeamAnalyzer;
 
         // Spatial analyzers
         private VolumeCalculator _volumeCalculator;
@@ -117,6 +121,13 @@ namespace Structor.Queries
 
         public FloorOpeningsAnalyzer FloorOpeningsAnalyzer =>
             _floorOpeningsAnalyzer ??= new FloorOpeningsAnalyzer(_doc);
+
+        #endregion
+
+        #region Beam Analyzers
+
+        public SlopedBeamAnalyzer SlopedBeamAnalyzer =>
+            _slopedBeamAnalyzer ??= new SlopedBeamAnalyzer(_doc);
 
         #endregion
 
@@ -306,6 +317,16 @@ namespace Structor.Queries
         /// </summary>
         public string FindFloorElevationChanges(string levelName = null, double toleranceCm = 1, bool includeDetails = true, int maxResults = 50) =>
             FloorAnalyzer.FindFloorElevationChanges(levelName, toleranceCm, includeDetails, maxResults);
+
+        #endregion
+
+        #region Convenience Methods - Beams
+
+        /// <summary>
+        /// Finds sloped beams (קורות משופעות) - beams where start and end points have different Z elevations
+        /// </summary>
+        public string FindSlopedBeams(string levelName = null, double minSlopeAngle = 1.0, bool includeDetails = true, int maxResults = 100) =>
+            SlopedBeamAnalyzer.FindSlopedBeams(levelName, minSlopeAngle, includeDetails, maxResults);
 
         #endregion
 

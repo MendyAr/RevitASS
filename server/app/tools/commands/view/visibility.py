@@ -114,5 +114,24 @@ VIEW_VISIBILITY_TOOLS = [
             },
             "required": ["elementIds"]
         }
+    },
+    {
+        "name": "selectElements",
+        "description": "Select elements in Revit by their IDs (add to selection set / highlight). Does NOT hide other elements - just highlights the selection. Use when user asks to 'mark', 'select', 'highlight', or 'סמן' elements. Different from isolate which hides other elements. Hebrew triggers: 'סמן אלמנט', 'תסמן את הקורה', 'סמן לי את הקירות', 'בחר אלמנטים', 'תבחר את העמוד'",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "elementIds": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Array of element IDs to select/highlight (e.g., ['594', '1042'])"
+                },
+                "clearExisting": {
+                    "type": "boolean",
+                    "description": "Clear existing selection first before selecting new elements (default: true)"
+                }
+            },
+            "required": ["elementIds"]
+        }
     }
 ]

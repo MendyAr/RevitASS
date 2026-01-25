@@ -409,9 +409,14 @@ namespace Structor.Queries.Spatial
                             var otherBB = otherColumn.get_BoundingBox(null);
                             if (otherBB == null) continue;
 
-                            // Other column's top should be at or just below floor bottom
-                            if (Math.Abs(otherBB.Max.Z - floorBottomZ) > toleranceFt * 2)
-                                continue;
+                            // Check if column provides support at this floor level:
+                            // - Column top must be at or above floor bottom (reaches the floor)
+                            // - Column base must be below floor bottom (comes from below)
+                            // This handles both: columns terminating at floor AND multi-story columns passing through
+                            if (otherBB.Max.Z < floorBottomZ - toleranceFt)
+                                continue;  // Column top is too far below floor - no support
+                            if (otherBB.Min.Z > floorBottomZ + toleranceFt)
+                                continue;  // Column base is above floor - not providing support from below
 
                             // Check XY alignment
                             XYZ otherPoint = GetElementCenterPoint(otherColumn);

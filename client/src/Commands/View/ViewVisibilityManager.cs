@@ -463,6 +463,9 @@ namespace Structor.Commands.View
 
                         trans.Commit();
 
+                        // Force view refresh to ensure visibility changes are applied immediately
+                        _uidoc.RefreshActiveView();
+
                         if (wasInTempMode)
                         {
                             return $"View '{activeView.Name}' reset successfully. Temporary hide/isolate mode disabled, all elements are now visible.";
@@ -488,6 +491,94 @@ namespace Structor.Commands.View
         }
 
         #region Element-Level Visibility Methods
+
+        /// <summary>
+        /// Select specific elements by their ElementIds (add to Revit selection set).
+        /// Does NOT hide other elements - just highlights the selection.
+        /// </summary>
+        /// <param name="elementIdStrings">Array of Revit element IDs as strings (e.g., "123", "456")</param>
+        /// <param name="clearExisting">Clear existing selection before selecting new elements (default: true)</param>
+        /// <returns>Result message with details of what was selected</returns>
+        public string SelectElements(string[] elementIdStrings, bool clearExisting = true)
+        {
+            try
+            {
+                // Validate input
+                if (elementIdStrings == null || elementIdStrings.Length == 0)
+                    return "Error: No element IDs specified to select.";
+
+                var elementIdObjects = new List<ElementId>();
+                var results = new StringBuilder();
+                int successCount = 0;
+                int failCount = 0;
+
+                // Parse and validate all ElementIds
+                foreach (string idStr in elementIdStrings)
+                {
+                    if (string.IsNullOrWhiteSpace(idStr))
+                        continue;
+
+                    string trimmedId = idStr.Trim();
+
+                    if (!long.TryParse(trimmedId, out long idValue))
+                    {
+                        results.AppendLine($"  - {trimmedId}: Invalid element ID (not a number)");
+                        failCount++;
+                        continue;
+                    }
+
+                    try
+                    {
+                        ElementId elemId = new ElementId(idValue);
+                        Element element = _doc.GetElement(elemId);
+
+                        if (element == null)
+                        {
+                            results.AppendLine($"  - {trimmedId}: Element not found in document");
+                            failCount++;
+                            continue;
+                        }
+
+                        elementIdObjects.Add(elemId);
+                        results.AppendLine($"  - {trimmedId} ({element.Name}): Selected");
+                        successCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        results.AppendLine($"  - {trimmedId}: Error processing - {ex.Message}");
+                        failCount++;
+                    }
+                }
+
+                if (elementIdObjects.Count == 0)
+                {
+                    return $"Error: No valid elements found to select.\n\nDetails:\n{results}";
+                }
+
+                // Get current selection if not clearing
+                ICollection<ElementId> newSelection;
+                if (clearExisting)
+                {
+                    newSelection = elementIdObjects;
+                }
+                else
+                {
+                    var currentSelection = _uidoc.Selection.GetElementIds().ToList();
+                    currentSelection.AddRange(elementIdObjects);
+                    newSelection = currentSelection;
+                }
+
+                // Set the selection - this is a UI operation, no transaction needed
+                _uidoc.Selection.SetElementIds(newSelection);
+
+                string mode = clearExisting ? "replaced" : "added to";
+                return $"Selection {mode}: {successCount} element(s) selected.\n\nDetails:\n{results}";
+            }
+            catch (Exception ex)
+            {
+                return $"Error selecting elements: {ex.Message}";
+            }
+        }
 
         /// <summary>
         /// Isolate specific elements by their ElementIds.

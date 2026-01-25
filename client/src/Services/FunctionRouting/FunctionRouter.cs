@@ -258,6 +258,14 @@ namespace Structor.Services.FunctionRouting
                         args["maxResults"]?.ToObject<int>() ?? 50
                     );
 
+                case "findSlopedBeams":
+                    return _queryFacade.FindSlopedBeams(
+                        args["levelName"]?.ToString(),
+                        args["minSlopeAngle"]?.ToObject<double>() ?? 1.0,
+                        args["includeDetails"]?.ToObject<bool>() ?? true,
+                        args["maxResults"]?.ToObject<int>() ?? 100
+                    );
+
                 case "getWallsWithGeometry":
                     return _queryFacade.GetWallsWithGeometry(
                         args["levelName"]?.ToString(),

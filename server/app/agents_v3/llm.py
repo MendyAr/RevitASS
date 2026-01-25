@@ -83,29 +83,41 @@ class StructorLLM:
         history: Optional[List[types.Content]] = None
     ) -> Any:
         """
-        Get or create chat session with specific tools and history.
+        Get or create chat session for a conversation.
+
+        Uses session_id as the sole cache key to preserve context across
+        tool selection changes. When tools change, we recreate the chat
+        but seed it with the full conversation history to maintain context.
 
         Uses LRU eviction to prevent unbounded memory growth.
-        Note: We create a new chat when tools change or history length changes
-        to ensure the model has the correct context.
         """
-        # Create cache key based on session + tool set + history length
-        tool_names = frozenset(t["name"] for t in tools)
+        # Use session_id only as cache key - tools may change but context should persist
+        cache_key = session_id
         history_len = len(history) if history else 0
-        cache_key = f"{session_id}:{hash(tool_names)}:{history_len}"
 
-        if cache_key not in self._chats:
+        # Check if we need to recreate (new session or history grew)
+        existing_chat = self._chats.get(cache_key)
+        needs_recreation = (
+            existing_chat is None or
+            # Recreate if history is longer (new messages added)
+            getattr(existing_chat, '_history_len', 0) < history_len
+        )
+
+        if needs_recreation:
             # LRU eviction: remove oldest entries if at capacity
             while len(self._chats) >= self.MAX_CACHED_CHATS:
                 evicted_key, _ = self._chats.popitem(last=False)
                 logger.debug(f"LRU evicted chat: {evicted_key}")
 
             config = self._get_config(tools, system_prompt)
-            self._chats[cache_key] = self.client.chats.create(
+            chat = self.client.chats.create(
                 model=self.model_name,
                 config=config,
-                history=history or []  # Seed with conversation history
+                history=history or []  # Seed with full conversation history
             )
+            # Track history length for recreation check
+            chat._history_len = history_len
+            self._chats[cache_key] = chat
             logger.info(f"Created chat for session {session_id} with {len(tools)} tools, {history_len} history items (cache size: {len(self._chats)})")
         else:
             # Move to end (most recently used)
@@ -139,9 +151,23 @@ class StructorLLM:
             Dict with 'response', 'function_calls', 'tools_used', and 'token_usage'
         """
         try:
-            # 1. Select relevant tools using Pinecone
-            logger.info(f"Selecting top {top_k_tools} tools for: '{user_message[:50]}...'")
-            selected_tools = await self.tool_selector.select(user_message, top_k=top_k_tools)
+            # 1. Select relevant tools using Pinecone with conversation context
+            # Extract text from history for context-aware tool selection
+            history_texts = None
+            if history:
+                history_texts = []
+                for content in history:
+                    if content.parts:
+                        for part in content.parts:
+                            if hasattr(part, 'text') and part.text:
+                                history_texts.append(part.text)
+
+            logger.info(f"Selecting top {top_k_tools} tools for: '{user_message[:50]}...' (with {len(history_texts) if history_texts else 0} history messages)")
+            selected_tools = await self.tool_selector.select(
+                user_message,
+                top_k=top_k_tools,
+                history=history_texts
+            )
             logger.info(f"Selected tools: {[t['name'] for t in selected_tools[:5]]}...")
 
             # 2. Get chat with selected tools AND conversation history
@@ -150,17 +176,32 @@ class StructorLLM:
             # 3. Send user message
             response = chat.send_message(user_message)
 
+            # Handle empty response with retry
+            if not self._has_content(response):
+                logger.warning("Empty response from Gemini, retrying once...")
+                response = chat.send_message(user_message)
+                if not self._has_content(response):
+                    logger.error("Empty response after retry")
+                    return {
+                        "response": "I encountered an issue processing your request. Please try again.",
+                        "function_calls": [],
+                        "tools_used": [t["name"] for t in selected_tools],
+                        "token_usage": {},
+                        "error": "Empty response from model"
+                    }
+
             # 4. Handle function calling loop
             executed_functions = []
             while self._has_function_calls(response):
                 function_calls = self._extract_function_calls(response)
 
-                # Execute tools via proxy
-                results = await self._execute_tools(task_id, function_calls)
-                executed_functions.extend([
-                    {"name": fc["name"], "result": r}
-                    for fc, r in zip(function_calls, results)
-                ])
+                # Execute tools via proxy - returns structured results with success/error
+                tool_results = await self._execute_tools(task_id, function_calls)
+                executed_functions.extend(tool_results)
+
+                # Extract result strings for sending back to LLM
+                results = [tr["result"] if tr["success"] else f"ERROR: {tr.get('error', tr['result'])}"
+                           for tr in tool_results]
 
                 # Send function responses back
                 response_parts = [
@@ -213,6 +254,19 @@ class StructorLLM:
                 "error": str(e)
             }
 
+    def _has_content(self, response) -> bool:
+        """Check if response has any content (text or function calls)."""
+        if not response.candidates:
+            return False
+        content = response.candidates[0].content
+        if not content or not content.parts:
+            return False
+        # Check for any meaningful content
+        for part in content.parts:
+            if part.text or part.function_call:
+                return True
+        return False
+
     def _has_function_calls(self, response) -> bool:
         """Check if response contains function calls."""
         if not response.candidates:
@@ -250,7 +304,7 @@ class StructorLLM:
         self,
         task_id: str,
         function_calls: List[Dict[str, Any]]
-    ) -> List[str]:
+    ) -> List[Dict[str, Any]]:
         """
         Execute tools via proxy to Revit client.
 
@@ -259,7 +313,12 @@ class StructorLLM:
             function_calls: List of {'name': str, 'args': dict}
 
         Returns:
-            List of result strings
+            List of structured results with:
+            - name: function name
+            - args: original arguments
+            - success: True if executed successfully, False if error/timeout
+            - result: the result string (or error message)
+            - error: error message if success=False (optional)
         """
         proxy = get_tool_proxy_manager()
         results = []
@@ -282,16 +341,51 @@ class StructorLLM:
                     call_id,
                     timeout=self.TOOL_TIMEOUT_SECONDS
                 )
-                results.append(result)
-                logger.info(f"Tool {func_name} completed successfully")
+
+                # Check if result indicates an error (client-side errors)
+                is_error = (
+                    isinstance(result, str) and
+                    (result.startswith("ERROR:") or result.startswith("Error:") or
+                     "exception" in result.lower() or "failed" in result.lower()[:50])
+                )
+
+                if is_error:
+                    logger.warning(f"Tool {func_name} returned error: {result[:100]}")
+                    results.append({
+                        "name": func_name,
+                        "args": args,
+                        "success": False,
+                        "result": result,
+                        "error": result
+                    })
+                else:
+                    logger.info(f"Tool {func_name} completed successfully")
+                    results.append({
+                        "name": func_name,
+                        "args": args,
+                        "success": True,
+                        "result": result
+                    })
             except TimeoutError:
-                error_msg = f"Tool {func_name} timed out - Revit client not responding"
-                logger.warning(error_msg)
-                results.append(f"ERROR: {error_msg}")
+                error_msg = f"Revit client did not respond in {self.TOOL_TIMEOUT_SECONDS}s - check plugin is active"
+                logger.warning(f"Tool {func_name} timed out")
+                results.append({
+                    "name": func_name,
+                    "args": args,
+                    "success": False,
+                    "result": error_msg,
+                    "error": error_msg
+                })
             except RuntimeError as e:
-                error_msg = f"Tool {func_name} failed: {e}"
-                logger.error(error_msg)
-                results.append(f"ERROR: {error_msg}")
+                error_msg = str(e)
+                logger.error(f"Tool {func_name} failed: {error_msg}")
+                results.append({
+                    "name": func_name,
+                    "args": args,
+                    "success": False,
+                    "result": error_msg,
+                    "error": error_msg
+                })
 
         return results
 

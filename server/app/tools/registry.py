@@ -85,6 +85,9 @@ class FunctionRegistry:
         cls._register_query("findMultiLoopFloors", "floors", "geometry")
         cls._register_query("findFloorElevationChanges", "floors", "elevation")
 
+        # Beam queries
+        cls._register_query("findSlopedBeams", "beams", "slopes")
+
         # Spatial queries
         cls._register_query("calculateElementVolume", "spatial", "volume")
         cls._register_query("findOverlappingElements", "spatial", "overlap")
@@ -139,6 +142,7 @@ class FunctionRegistry:
         cls._register_command("isolateElements", "view", "visibility")
         cls._register_command("hideElements", "view", "visibility")
         cls._register_command("showElements", "view", "visibility")
+        cls._register_command("selectElements", "view", "selection")
 
     @classmethod
     def _register_query(cls, name: str, domain: str, category: str) -> None:

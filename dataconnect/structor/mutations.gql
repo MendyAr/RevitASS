@@ -34,11 +34,13 @@ mutation UpdateConversation(
   $title: String
   $messageCount: Int
   $adkSessionId: String
+  $updatedAt: Timestamp
 ) @auth(level: PUBLIC) {
   conversation_update(id: $id, data: {
     title: $title
     messageCount: $messageCount
     adkSessionId: $adkSessionId
+    updatedAt: $updatedAt
   })
 }
 

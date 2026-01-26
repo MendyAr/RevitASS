@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Autodesk.Revit.DB;
+using Structor.Core;
 
 namespace Structor.Queries.Floors
 {
@@ -102,7 +103,7 @@ namespace Structor.Queries.Floors
                 Level filterLevel = null;
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    filterLevel = FindLevelByName(levelName);
+                    filterLevel = LevelResolver.FindLevel(_doc, levelName);
                     if (filterLevel == null)
                     {
                         return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";
@@ -966,14 +967,6 @@ namespace Structor.Queries.Floors
             }
         }
 
-        private Level FindLevelByName(string levelName)
-        {
-            return new FilteredElementCollector(_doc)
-                .OfClass(typeof(Level))
-                .Cast<Level>()
-                .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
-        }
-
         private string GetAvailableLevelNames()
         {
             try
@@ -1015,7 +1008,7 @@ namespace Structor.Queries.Floors
                 Level filterLevel = null;
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    filterLevel = FindLevelByName(levelName);
+                    filterLevel = LevelResolver.FindLevel(_doc, levelName);
                     if (filterLevel == null)
                     {
                         return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";

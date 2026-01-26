@@ -19,7 +19,7 @@ ELEMENT_FINDER_TOOLS = [
                 },
                 "levelName": {
                     "type": "string",
-                    "description": "Optional level name to filter results (e.g., 'Level 1', 'L1')"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 },
                 "categoryName": {
                     "type": "string",
@@ -41,7 +41,7 @@ ELEMENT_FINDER_TOOLS = [
                 },
                 "levelName": {
                     "type": "string",
-                    "description": "Optional level name to filter (e.g., 'Level 1', 'L1')"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 },
                 "limit": {
                     "type": "integer",

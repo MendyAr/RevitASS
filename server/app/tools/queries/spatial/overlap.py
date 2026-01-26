@@ -16,7 +16,7 @@ OVERLAP_TOOLS = [
                 },
                 "levelName": {
                     "type": "string",
-                    "description": "Optional level name to limit search (e.g., 'Level 1')"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 },
                 "tolerance": {
                     "type": "number",

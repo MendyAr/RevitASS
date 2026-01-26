@@ -1,13 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RevitAddIns>
-  <AddIn Type="Command">
+  <!-- Main Application Entry Point -->
+  <AddIn Type="Application">
     <Name>Structor</Name>
     <Assembly>C:\RevitAss\client\bin\Release\Structor.dll</Assembly>
     <AddInId>F8A3B2C1-D4E5-6F78-9A0B-1C2D3E4F5A6B</AddInId>
-    <FullClassName>Structor.OpenChatCommand</FullClassName>
+    <FullClassName>Structor.StructorApplication</FullClassName>
     <VendorId>Structor</VendorId>
-    <Text>Structor - AI Assistant</Text>
-    <Description>AI-powered assistant for Revit projects</Description>
+    <VendorDescription>Structor AI Assistant for Revit</VendorDescription>
+  </AddIn>
+
+  <!-- Toggle Command (for keyboard shortcut binding) -->
+  <AddIn Type="Command">
+    <Name>Toggle Structor Chat</Name>
+    <Assembly>C:\RevitAss\client\bin\Release\Structor.dll</Assembly>
+    <AddInId>F8A3B2C1-D4E5-6F78-9A0B-1C2D3E4F5A7C</AddInId>
+    <FullClassName>Structor.ToggleChatPaneCommand</FullClassName>
+    <VendorId>Structor</VendorId>
+    <Text>Toggle Structor Chat</Text>
+    <Description>Show or hide the Structor AI assistant panel</Description>
     <VisibilityMode>AlwaysVisible</VisibilityMode>
   </AddIn>
 </RevitAddIns>

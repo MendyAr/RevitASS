@@ -390,11 +390,12 @@ class DataConnectClient:
                 }
             """,
             "UpdateConversation": """
-                mutation UpdateConversation($id: UUID!, $title: String, $messageCount: Int, $adkSessionId: String) {
+                mutation UpdateConversation($id: UUID!, $title: String, $messageCount: Int, $adkSessionId: String, $updatedAt: Timestamp) {
                     conversation_update(id: $id, data: {
                         title: $title
                         messageCount: $messageCount
                         adkSessionId: $adkSessionId
+                        updatedAt: $updatedAt
                     })
                 }
             """,

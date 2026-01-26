@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Autodesk.Revit.DB;
+using Structor.Core;
 
 namespace Structor.Queries.Spatial
 {
@@ -183,7 +184,7 @@ namespace Structor.Queries.Spatial
                 Level filterLevel = null;
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    filterLevel = FindLevelByName(levelName);
+                    filterLevel = LevelResolver.FindLevel(_doc, levelName);
                 }
 
                 int totalIssues = 0;
@@ -299,7 +300,7 @@ namespace Structor.Queries.Spatial
                 Level filterLevel = null;
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    filterLevel = FindLevelByName(levelName);
+                    filterLevel = LevelResolver.FindLevel(_doc, levelName);
                     if (filterLevel != null)
                     {
                         columnsCollector = columnsCollector.WherePasses(new ElementLevelFilter(filterLevel.Id));
@@ -1256,14 +1257,6 @@ namespace Structor.Queries.Spatial
             {
                 return "Unknown Type";
             }
-        }
-
-        private Level FindLevelByName(string levelName)
-        {
-            return new FilteredElementCollector(_doc)
-                .OfClass(typeof(Level))
-                .Cast<Level>()
-                .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
         }
 
         #endregion

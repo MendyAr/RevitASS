@@ -11,7 +11,7 @@ WALL_GEOMETRY_TOOLS = [
             "properties": {
                 "levelName": {
                     "type": "string",
-                    "description": "Optional: Level name to query walls from (e.g., 'Level 2'). If not specified, returns walls from all levels."
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned - returns walls from all levels."
                 },
                 "wallFunction": {
                     "type": "string",

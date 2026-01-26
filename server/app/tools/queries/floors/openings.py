@@ -11,7 +11,7 @@ FLOOR_OPENINGS_TOOLS = [
             "properties": {
                 "levelName": {
                     "type": "string",
-                    "description": "Optional level name to filter floors (e.g., 'Level 1', 'Ground Floor')"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 },
                 "includeDetails": {
                     "type": "boolean",
@@ -72,7 +72,7 @@ Use this tool when user asks about:
             "properties": {
                 "levelName": {
                     "type": "string",
-                    "description": "Optional level name to filter floors"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 },
                 "includeDetails": {
                     "type": "boolean",
@@ -116,7 +116,7 @@ Use this tool when user asks about:
             "properties": {
                 "levelName": {
                     "type": "string",
-                    "description": "Optional specific level name to check. If not provided, checks all levels."
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned - checks all levels."
                 },
                 "toleranceCm": {
                     "type": "number",

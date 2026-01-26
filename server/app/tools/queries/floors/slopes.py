@@ -11,7 +11,7 @@ FLOOR_SLOPE_TOOLS = [
             "properties": {
                 "levelName": {
                     "type": "string",
-                    "description": "Optional level name to filter floors (e.g., 'Level 1', 'קומה 1')"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 },
                 "includeDetails": {
                     "type": "boolean",

@@ -30,7 +30,7 @@ WALL_OPENINGS_TOOLS = [
             "properties": {
                 "levelName": {
                     "type": "string",
-                    "description": "Optional level name to filter walls (e.g., 'Level 1', 'L01', 'קומה 2')"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 },
                 "wallFunction": {
                     "type": "string",
@@ -59,7 +59,7 @@ WALL_OPENINGS_TOOLS = [
                 },
                 "levelName": {
                     "type": "string",
-                    "description": "Optional level name to filter results (e.g., 'Level 1', 'קומה 3')"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 },
                 "includeDetails": {
                     "type": "boolean",
@@ -87,7 +87,7 @@ WALL_OPENINGS_TOOLS = [
                 },
                 "levelName": {
                     "type": "string",
-                    "description": "Optional: level name to filter walls (e.g., 'Level 1', 'L08')"
+                    "description": "EXTRACT from user query if they mention a level/floor/story in any language. Pass exactly as mentioned (e.g., 'Level 2', '3', 'קומה 3'). Omit if no level mentioned."
                 }
             },
             "required": []

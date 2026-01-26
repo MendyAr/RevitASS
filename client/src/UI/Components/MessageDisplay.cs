@@ -376,23 +376,24 @@ namespace Structor.UI.Components
         /// </summary>
         private void AddFormattedContent(TextBlock textBlock, string line, bool isRtl)
         {
-            // Process bullet points
-            string processedLine = line;
+            // Strip markdown header markers from anywhere in the line (generic cleanup)
+            string processedLine = StripMarkdownHeaders(line.TrimStart());
             string bulletPrefix = "";
 
-            if (line.TrimStart().StartsWith("* ") && !line.TrimStart().StartsWith("**"))
+            // Step 1: Extract bullet/number prefix FIRST (before header detection)
+            if (processedLine.StartsWith("* ") && !processedLine.StartsWith("**"))
             {
                 bulletPrefix = "  •  ";
-                processedLine = line.TrimStart().Substring(2);
+                processedLine = processedLine.Substring(2);
             }
-            else if (line.TrimStart().StartsWith("- "))
+            else if (processedLine.StartsWith("- "))
             {
                 bulletPrefix = "  •  ";
-                processedLine = line.TrimStart().Substring(2);
+                processedLine = processedLine.Substring(2);
             }
-            else if (Regex.IsMatch(line.TrimStart(), @"^\d+\.\s"))
+            else if (Regex.IsMatch(processedLine, @"^\d+\.\s"))
             {
-                var match = Regex.Match(line.TrimStart(), @"^(\d+\.)\s(.*)$");
+                var match = Regex.Match(processedLine, @"^(\d+\.)\s(.*)$");
                 if (match.Success)
                 {
                     bulletPrefix = $"  {match.Groups[1].Value}  ";
@@ -400,6 +401,64 @@ namespace Structor.UI.Components
                 }
             }
 
+            // Step 2: Now check for markdown headers in the remaining content
+            // This handles both "### Title" and "1. ### Title" patterns
+            bool isHeader = false;
+            int headerLevel = 0;
+            processedLine = processedLine.TrimStart();
+
+            if (processedLine.StartsWith("### "))
+            {
+                var content = processedLine.Substring(4);
+                if (IsLikelyHeader(content))
+                {
+                    processedLine = content;
+                    isHeader = true;
+                    headerLevel = 3;
+                }
+            }
+            else if (processedLine.StartsWith("## "))
+            {
+                var content = processedLine.Substring(3);
+                if (IsLikelyHeader(content))
+                {
+                    processedLine = content;
+                    isHeader = true;
+                    headerLevel = 2;
+                }
+            }
+            else if (processedLine.StartsWith("# "))
+            {
+                var content = processedLine.Substring(2);
+                if (IsLikelyHeader(content))
+                {
+                    processedLine = content;
+                    isHeader = true;
+                    headerLevel = 1;
+                }
+            }
+
+            // Step 3: Render with appropriate styling
+            if (isHeader)
+            {
+                // Add bullet prefix if present (for "1. ### Title" style)
+                if (!string.IsNullOrEmpty(bulletPrefix))
+                {
+                    textBlock.Inlines.Add(new Run(bulletPrefix) { Foreground = AccentColor });
+                }
+
+                var headerRun = new Run(processedLine)
+                {
+                    FontWeight = FontWeights.Bold,
+                    Foreground = AccentPink,
+                    FontSize = headerLevel == 1 ? 18 : (headerLevel == 2 ? 16 : 15)
+                };
+                textBlock.Inlines.Add(headerRun);
+                textBlock.Margin = new Thickness(0, 8, 0, 4);
+                return;
+            }
+
+            // Regular content with bullet prefix
             if (!string.IsNullOrEmpty(bulletPrefix))
             {
                 textBlock.Inlines.Add(new Run(bulletPrefix) { Foreground = AccentColor });
@@ -493,6 +552,68 @@ namespace Structor.UI.Components
             }
 
             return segments;
+        }
+
+        /// <summary>
+        /// Strips markdown header markers (###, ##, #) from anywhere in the text.
+        /// Handles patterns like "### Title", "1. ### Title", "Title ###" etc.
+        /// </summary>
+        private string StripMarkdownHeaders(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return text;
+
+            // Remove ### ## # patterns followed by space (standard markdown headers)
+            // Also handles them appearing after bullet numbers like "1. ### Title"
+            text = Regex.Replace(text, @"###\s+", "");
+            text = Regex.Replace(text, @"##\s+", "");
+            text = Regex.Replace(text, @"(?<![#])#\s+(?![#])", ""); // Single # not part of ## or ###
+
+            // Remove trailing ### ## # (sometimes appears at end in RTL contexts)
+            text = Regex.Replace(text, @"\s+###$", "");
+            text = Regex.Replace(text, @"\s+##$", "");
+            text = Regex.Replace(text, @"\s+#$", "");
+
+            return text.Trim();
+        }
+
+        /// <summary>
+        /// Determines if text after # looks like a markdown header vs innocent # usage.
+        /// Headers: "1. Title", "Summary", "Overview", "נתונים כלליים" (title-like)
+        /// NOT headers: "of walls", "items" (using # as "number of")
+        /// </summary>
+        private bool IsLikelyHeader(string textAfterHash)
+        {
+            if (string.IsNullOrWhiteSpace(textAfterHash))
+                return false;
+
+            var trimmed = textAfterHash.Trim();
+
+            // Pattern 1: Starts with number and period (e.g., "1. Title", "2. פתחים")
+            if (Regex.IsMatch(trimmed, @"^\d+\."))
+                return true;
+
+            // Pattern 2: Starts with capital letter (English title)
+            if (trimmed.Length > 0 && char.IsUpper(trimmed[0]))
+                return true;
+
+            // Pattern 3: Starts with Hebrew letter (Hebrew title)
+            if (trimmed.Length > 0 && trimmed[0] >= 0x0590 && trimmed[0] <= 0x05FF)
+                return true;
+
+            // Pattern 4: Short text (likely a title, not a sentence with "# of")
+            // But exclude common "# of" patterns
+            var lowerTrimmed = trimmed.ToLower();
+            if (lowerTrimmed.StartsWith("of ") || lowerTrimmed.StartsWith("items") ||
+                lowerTrimmed.StartsWith("elements") || lowerTrimmed.StartsWith("walls") ||
+                lowerTrimmed.StartsWith("floors") || lowerTrimmed.StartsWith("doors"))
+                return false;
+
+            // If it's short (< 50 chars) and doesn't look like "# of X", treat as header
+            if (trimmed.Length < 50)
+                return true;
+
+            return false;
         }
 
         /// <summary>

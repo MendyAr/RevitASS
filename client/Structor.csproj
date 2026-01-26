@@ -27,6 +27,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="src\UI\ChatPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="src\UI\FirebaseLoginDialog.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -37,9 +41,18 @@
     <Compile Update="src\UI\ChatWindow.xaml.cs">
       <DependentUpon>ChatWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Update="src\UI\ChatPage.xaml.cs">
+      <DependentUpon>ChatPage.xaml</DependentUpon>
+    </Compile>
     <Compile Update="src\UI\FirebaseLoginDialog.xaml.cs">
       <DependentUpon>FirebaseLoginDialog.xaml</DependentUpon>
     </Compile>
+  </ItemGroup>
+
+  <!-- Embedded resources for ribbon icons -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\chat_icon_16.png" LogicalName="Structor.Resources.chat_icon_16.png" />
+    <EmbeddedResource Include="Resources\chat_icon_32.png" LogicalName="Structor.Resources.chat_icon_32.png" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">

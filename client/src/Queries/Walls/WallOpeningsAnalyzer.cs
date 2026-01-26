@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Autodesk.Revit.DB;
+using Structor.Core;
 
 namespace Structor.Queries.Walls
 {
@@ -465,10 +466,7 @@ namespace Structor.Queries.Walls
                 else if (!string.IsNullOrEmpty(levelName))
                 {
                     // All walls on a level
-                    var level = new FilteredElementCollector(_doc)
-                        .OfClass(typeof(Level))
-                        .Cast<Level>()
-                        .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
+                    var level = LevelResolver.FindLevel(_doc, levelName);
 
                     if (level == null)
                         return $"{{\"error\": \"Level '{levelName}' not found\"}}";
@@ -731,10 +729,7 @@ namespace Structor.Queries.Walls
                 // Filter by level if specified
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    var level = new FilteredElementCollector(_doc)
-                        .OfClass(typeof(Level))
-                        .Cast<Level>()
-                        .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
+                    var level = LevelResolver.FindLevel(_doc, levelName);
 
                     if (level == null)
                     {
@@ -1262,10 +1257,7 @@ namespace Structor.Queries.Walls
                 // Filter by level if specified
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    var level = new FilteredElementCollector(_doc)
-                        .OfClass(typeof(Level))
-                        .Cast<Level>()
-                        .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
+                    var level = LevelResolver.FindLevel(_doc, levelName);
 
                     if (level == null)
                     {

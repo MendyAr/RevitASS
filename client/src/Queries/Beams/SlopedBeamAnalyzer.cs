@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using Structor.Core;
 
 namespace Structor.Queries.Beams
 {
@@ -43,7 +44,7 @@ namespace Structor.Queries.Beams
                 Level filterLevel = null;
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    filterLevel = FindLevelByName(levelName);
+                    filterLevel = LevelResolver.FindLevel(_doc, levelName);
                     if (filterLevel == null)
                     {
                         return $"Error: Level '{levelName}' not found. Available levels: {GetAvailableLevelNames()}";
@@ -323,14 +324,6 @@ namespace Structor.Queries.Beams
             if (angleDegrees >= 292.5 && angleDegrees < 337.5) return "Southeast";
 
             return $"{angleDegrees:F1} degrees";
-        }
-
-        private Level FindLevelByName(string levelName)
-        {
-            return new FilteredElementCollector(_doc)
-                .OfClass(typeof(Level))
-                .Cast<Level>()
-                .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
         }
 
         private string GetAvailableLevelNames()

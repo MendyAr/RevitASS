@@ -461,8 +461,12 @@ class DataConnectRepository:
         msg_data = messages[0]
         msg_id = msg_data["id"]
 
-        # Increment message count
+        # Increment message count and update timestamp
         await self._increment_message_count(conversation_id)
+
+        # Auto-generate title from first user message
+        if role == MessageRole.USER and conv.title in ("New Chat", "Chat"):
+            await self._auto_generate_title(conversation_id, content)
 
         return Message(
             id=UUID(msg_id),
@@ -475,7 +479,7 @@ class DataConnectRepository:
         )
 
     async def _increment_message_count(self, conversation_id: str):
-        """Increment the message count for a conversation."""
+        """Increment the message count and update timestamp for a conversation."""
         # Get current count
         result = await self.client.execute_query(
             "GetConversation",
@@ -484,11 +488,40 @@ class DataConnectRepository:
         conv = result.get("conversation", {})
         current_count = conv.get("messageCount", 0)
 
-        # Update with new count
+        # Update count and timestamp
         await self.client.execute_mutation(
-            "IncrementMessageCount",
-            {"id": conversation_id, "newCount": current_count + 1}
+            "UpdateConversation",
+            {
+                "id": conversation_id,
+                "messageCount": current_count + 1,
+                "updatedAt": _now().isoformat()
+            }
         )
+
+    async def _auto_generate_title(self, conversation_id: str, content: str):
+        """Generate conversation title from first user message."""
+        try:
+            # Clean and truncate content for title
+            title = content.strip()
+
+            # Remove newlines and excessive whitespace
+            title = " ".join(title.split())
+
+            # Truncate to 50 chars, breaking at word boundary
+            if len(title) > 50:
+                title = title[:50].rsplit(" ", 1)[0]
+                if title:
+                    title += "..."
+                else:
+                    # Single long word - just truncate
+                    title = content[:47] + "..."
+
+            if title:
+                await self.update_conversation_title(conversation_id, title)
+                logger.debug(f"Auto-generated title for conversation {conversation_id}: {title}")
+        except Exception as e:
+            # Don't fail message creation if title generation fails
+            logger.warning(f"Failed to auto-generate title for {conversation_id}: {e}")
 
     async def get_messages(
         self,

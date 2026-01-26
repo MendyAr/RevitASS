@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using Autodesk.Revit.DB;
+using Structor.Core;
 
 namespace Structor.Queries.Walls
 {
@@ -57,8 +58,8 @@ namespace Structor.Queries.Walls
                 }
                 else
                 {
-                    // Try to find the level (with fuzzy matching)
-                    var level = FindLevelByName(levelName);
+                    // Try to find the level (with flexible matching)
+                    var level = LevelResolver.FindLevel(_doc, levelName);
 
                     if (level == null)
                     {
@@ -229,58 +230,5 @@ namespace Structor.Queries.Walls
             }
         }
 
-        /// <summary>
-        /// Finds a level by name with fuzzy matching support.
-        /// Matching priority: exact match → contains match → number extraction match
-        /// </summary>
-        private Level FindLevelByName(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-                return null;
-
-            var levels = new FilteredElementCollector(_doc)
-                .OfClass(typeof(Level))
-                .Cast<Level>()
-                .ToList();
-
-            // 1. Exact match first (case-insensitive)
-            var exactMatch = levels.FirstOrDefault(l =>
-                l.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (exactMatch != null)
-                return exactMatch;
-
-            // 2. Contains match (for partial names like "2" matching "Level 2")
-            var containsMatch = levels.FirstOrDefault(l =>
-                l.Name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.IndexOf(l.Name, StringComparison.OrdinalIgnoreCase) >= 0);
-            if (containsMatch != null)
-                return containsMatch;
-
-            // 3. Number extraction match (for "קומה 2" matching "Level 2")
-            var numberInInput = ExtractNumber(name);
-            if (numberInInput.HasValue)
-            {
-                var numberMatch = levels.FirstOrDefault(l =>
-                    ExtractNumber(l.Name) == numberInInput.Value);
-                if (numberMatch != null)
-                    return numberMatch;
-            }
-
-            return null;
-        }
-
-        /// <summary>
-        /// Extracts the first number from a string
-        /// </summary>
-        private int? ExtractNumber(string text)
-        {
-            if (string.IsNullOrEmpty(text))
-                return null;
-
-            var match = Regex.Match(text, @"\d+");
-            if (match.Success && int.TryParse(match.Value, out int number))
-                return number;
-            return null;
-        }
     }
 }

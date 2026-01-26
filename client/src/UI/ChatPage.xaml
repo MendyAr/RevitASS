@@ -1,0 +1,720 @@
+<Page x:Class="Structor.ChatPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="#09090B"
+      FontFamily="Segoe UI Variable Display, Segoe UI, Arial"
+      MinWidth="400"
+      MinHeight="300">
+
+    <Page.Resources>
+        <!-- Color Palette - Modern Dark Theme -->
+        <Color x:Key="BgPrimaryColor">#09090B</Color>
+        <Color x:Key="BgSecondaryColor">#0F0F11</Color>
+        <Color x:Key="BgTertiaryColor">#18181B</Color>
+        <Color x:Key="BgElevatedColor">#1F1F23</Color>
+        <Color x:Key="BorderSubtleColor">#27272A</Color>
+        <Color x:Key="BorderColor">#3F3F46</Color>
+
+        <Color x:Key="AccentColor">#7C3AED</Color>
+        <Color x:Key="AccentLightColor">#8B5CF6</Color>
+        <Color x:Key="AccentGlowColor">#A78BFA</Color>
+        <Color x:Key="AccentHoverColor">#9333EA</Color>
+
+        <Color x:Key="TextPrimaryColor">#FAFAFA</Color>
+        <Color x:Key="TextSecondaryColor">#A1A1AA</Color>
+        <Color x:Key="TextMutedColor">#71717A</Color>
+        <Color x:Key="TextDimColor">#52525B</Color>
+
+        <Color x:Key="SuccessColor">#10B981</Color>
+        <Color x:Key="WarningColor">#F59E0B</Color>
+        <Color x:Key="ErrorColor">#EF4444</Color>
+
+        <!-- Brushes -->
+        <SolidColorBrush x:Key="BgPrimaryBrush" Color="{StaticResource BgPrimaryColor}"/>
+        <SolidColorBrush x:Key="BgSecondaryBrush" Color="{StaticResource BgSecondaryColor}"/>
+        <SolidColorBrush x:Key="BgTertiaryBrush" Color="{StaticResource BgTertiaryColor}"/>
+        <SolidColorBrush x:Key="BgElevatedBrush" Color="{StaticResource BgElevatedColor}"/>
+        <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}"/>
+        <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
+        <SolidColorBrush x:Key="AccentLightBrush" Color="{StaticResource AccentLightColor}"/>
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}"/>
+        <SolidColorBrush x:Key="TextDimBrush" Color="{StaticResource TextDimColor}"/>
+        <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}"/>
+
+        <!-- Accent Gradient -->
+        <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#7C3AED" Offset="0"/>
+            <GradientStop Color="#EC4899" Offset="1"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="AccentGradientSoft" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#8B5CF6" Offset="0"/>
+            <GradientStop Color="#A855F7" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- User Message Style -->
+        <Style x:Key="UserMessageStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource AccentGradient}"/>
+            <Setter Property="CornerRadius" Value="20,20,4,20"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="Margin" Value="60,4,16,4"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="MaxWidth" Value="400"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="24" ShadowDepth="0" Opacity="0.35" Color="#7C3AED"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- AI Message Style -->
+        <Style x:Key="AIMessageStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="20,20,20,4"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="Margin" Value="16,4,60,4"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="MaxWidth" Value="420"/>
+        </Style>
+
+        <!-- System Message Style -->
+        <Style x:Key="SystemMessageStyle" TargetType="Border">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="16,6"/>
+            <Setter Property="Margin" Value="40,2"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Context Info Style -->
+        <Style x:Key="ContextInfoStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="16,6"/>
+        </Style>
+
+        <!-- Thinking Animation -->
+        <Storyboard x:Key="ThinkingAnimation" RepeatBehavior="Forever">
+            <DoubleAnimation Storyboard.TargetName="ThinkingDot1" Storyboard.TargetProperty="Opacity" From="0.3" To="1" Duration="0:0:0.6" AutoReverse="True"/>
+            <DoubleAnimation Storyboard.TargetName="ThinkingDot2" Storyboard.TargetProperty="Opacity" From="0.3" To="1" Duration="0:0:0.6" AutoReverse="True" BeginTime="0:0:0.2"/>
+            <DoubleAnimation Storyboard.TargetName="ThinkingDot3" Storyboard.TargetProperty="Opacity" From="0.3" To="1" Duration="0:0:0.6" AutoReverse="True" BeginTime="0:0:0.4"/>
+        </Storyboard>
+
+        <!-- Pulse Animation for Status -->
+        <Storyboard x:Key="PulseAnimation" RepeatBehavior="Forever">
+            <DoubleAnimation Storyboard.TargetName="StatusPulse" Storyboard.TargetProperty="Opacity" From="1" To="0.4" Duration="0:0:1.5" AutoReverse="True"/>
+        </Storyboard>
+
+        <!-- Send Button Style - Modern Gradient -->
+        <Style x:Key="SendButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource AccentGradient}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="16">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.4" Color="#7C3AED"/>
+                            </Border.Effect>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#9333EA" Offset="0"/>
+                                            <GradientStop Color="#F472B6" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#6D28D9" Offset="0"/>
+                                            <GradientStop Color="#DB2777" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgElevatedBrush}"/>
+                                <Setter TargetName="border" Property="Effect" Value="{x:Null}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Icon Button Style - Subtle -->
+        <Style x:Key="IconButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="12" Padding="10">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgElevatedBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Stop Button Style -->
+        <Style x:Key="StopButtonStyle" TargetType="Button">
+            <Setter Property="Background">
+                <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#DC2626" Offset="0"/>
+                        <GradientStop Color="#EF4444" Offset="1"/>
+                    </LinearGradientBrush>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="12" Padding="14,8">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="12" ShadowDepth="0" Opacity="0.3" Color="#EF4444"/>
+                            </Border.Effect>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Border Width="10" Height="10" Background="White" CornerRadius="2" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="Stop" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#B91C1C" Offset="0"/>
+                                            <GradientStop Color="#DC2626" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Custom Scrollbar - Minimal -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid>
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="#3F3F46" CornerRadius="3" Margin="1" Opacity="0.6"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sidebar Button Style -->
+        <Style x:Key="SidebarButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="10" Padding="12,10">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgElevatedBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Conversation Item Style -->
+        <Style x:Key="ConversationItemStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="10" Padding="12,10">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- New Chat Button Style - Prominent -->
+        <Style x:Key="NewChatButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="14,11">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgElevatedBrush}"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Suggestion Chip Style -->
+        <Style x:Key="SuggestionChipStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="16,10"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgElevatedBrush}"/>
+                                <Setter TargetName="border" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Confirm/Cancel Button Styles -->
+        <Style x:Key="ConfirmButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="8" Padding="16,8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource AccentHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CancelButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource BgElevatedBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="8" Padding="16,8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="{StaticResource BgTertiaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Page.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SidebarColumn" Width="0"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Collapsible Sidebar -->
+        <Border x:Name="SidebarPanel" Grid.Column="0" Background="#0C0C0E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Width="280">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Sidebar Header -->
+                <Grid Grid.Row="0" Margin="16,16,16,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="Chat History" Foreground="{StaticResource TextSecondaryBrush}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button x:Name="BtnCloseSidebar" Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="32" Height="32" Click="BtnToggleSidebar_Click" ToolTip="Close sidebar">
+                        <TextBlock Text="x" Foreground="{StaticResource TextMutedBrush}" FontSize="14" FontWeight="Medium"/>
+                    </Button>
+                </Grid>
+
+                <!-- New Chat Button -->
+                <Button x:Name="BtnNewChat" Grid.Row="1" Style="{StaticResource NewChatButtonStyle}" Margin="12,0,12,16" Click="BtnNewChat_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="20" Height="20" CornerRadius="6" Background="{StaticResource AccentGradient}" Margin="0,0,10,0">
+                            <TextBlock Text="+" FontSize="14" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                        </Border>
+                        <TextBlock Text="New Chat" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="Medium" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- Conversation List -->
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="8,0,8,12">
+                    <StackPanel x:Name="ConversationListPanel"/>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Main Chat Area -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Border Grid.Row="0" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                <Grid Margin="16,14,20,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Sidebar Toggle Button -->
+                    <Button x:Name="BtnToggleSidebar" Grid.Column="0" Style="{StaticResource IconButtonStyle}" Width="40" Height="40" Click="BtnToggleSidebar_Click" ToolTip="Chat history" Margin="0,0,12,0">
+                        <Grid>
+                            <Rectangle Width="18" Height="2" Fill="{StaticResource TextSecondaryBrush}" RadiusX="1" RadiusY="1" VerticalAlignment="Center" Margin="0,-6,0,0"/>
+                            <Rectangle Width="14" Height="2" Fill="{StaticResource TextSecondaryBrush}" RadiusX="1" RadiusY="1" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                            <Rectangle Width="18" Height="2" Fill="{StaticResource TextSecondaryBrush}" RadiusX="1" RadiusY="1" VerticalAlignment="Center" Margin="0,6,0,0"/>
+                        </Grid>
+                    </Button>
+
+                    <!-- Logo -->
+                    <Border Grid.Column="1" Width="46" Height="46" CornerRadius="14" Margin="0,0,14,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#7C3AED" Offset="0"/>
+                                <GradientStop Color="#EC4899" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="20" ShadowDepth="0" Opacity="0.4" Color="#7C3AED"/>
+                        </Border.Effect>
+                        <TextBlock Text="S" Foreground="White" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+
+                    <!-- Title -->
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="Structor" Foreground="{StaticResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,1"/>
+                        <TextBlock Text="AI Assistant for Revit" Foreground="{StaticResource TextMutedBrush}" FontSize="12"/>
+                    </StackPanel>
+
+                    <!-- Status Badge -->
+                    <Border Grid.Column="3" Background="{StaticResource BgTertiaryBrush}" CornerRadius="20" Padding="12,6" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Margin="0,0,8,0">
+                                <Ellipse x:Name="StatusPulse" Width="10" Height="10" Fill="#10B981" Opacity="0.4"/>
+                                <Ellipse x:Name="StatusIndicator" Width="8" Height="8" Fill="#10B981"/>
+                            </Grid>
+                            <TextBlock x:Name="StatusText" Text="Ready" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" FontWeight="Medium"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Chat Messages Area -->
+            <Border Grid.Row="1" Background="{StaticResource BgPrimaryBrush}">
+                <Grid>
+                    <!-- Welcome State (shown when no messages) -->
+                    <StackPanel x:Name="WelcomePanel" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="32">
+                        <!-- Animated Logo -->
+                        <Border Width="72" Height="72" CornerRadius="20" HorizontalAlignment="Center" Margin="0,0,0,24">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#7C3AED" Offset="0"/>
+                                    <GradientStop Color="#EC4899" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="32" ShadowDepth="0" Opacity="0.5" Color="#7C3AED"/>
+                            </Border.Effect>
+                            <TextBlock Text="S" Foreground="White" FontSize="36" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+
+                        <!-- Welcome Text -->
+                        <TextBlock Text="Ready! Ask me anything about your Revit project." Foreground="{StaticResource TextSecondaryBrush}" FontSize="15" TextAlignment="Center" Margin="0,0,0,28"/>
+
+                        <!-- Suggestion Chips -->
+                        <WrapPanel HorizontalAlignment="Center" MaxWidth="420">
+                            <Button Style="{StaticResource SuggestionChipStyle}" Margin="4" Click="SuggestionChip_Click" Tag="What walls are in this project?">
+                                <TextBlock Text="List all walls" Foreground="{StaticResource TextSecondaryBrush}" FontSize="13"/>
+                            </Button>
+                            <Button Style="{StaticResource SuggestionChipStyle}" Margin="4" Click="SuggestionChip_Click" Tag="Show me all rooms with their areas">
+                                <TextBlock Text="Room areas" Foreground="{StaticResource TextSecondaryBrush}" FontSize="13"/>
+                            </Button>
+                            <Button Style="{StaticResource SuggestionChipStyle}" Margin="4" Click="SuggestionChip_Click" Tag="Create a 3m wall from (0,0) to (3,0)">
+                                <TextBlock Text="Create a wall" Foreground="{StaticResource TextSecondaryBrush}" FontSize="13"/>
+                            </Button>
+                            <Button Style="{StaticResource SuggestionChipStyle}" Margin="4" Click="SuggestionChip_Click" Tag="What floor types are available?">
+                                <TextBlock Text="Floor types" Foreground="{StaticResource TextSecondaryBrush}" FontSize="13"/>
+                            </Button>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- Messages ScrollViewer -->
+                    <ScrollViewer x:Name="ScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,20,0,20">
+                        <StackPanel x:Name="MessagePanel"/>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- Thinking Indicator -->
+            <Border x:Name="ThinkingContainer" Grid.Row="2" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="20,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="34" Height="34" CornerRadius="10" Margin="0,0,12,0">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#7C3AED" Offset="0"/>
+                                    <GradientStop Color="#A855F7" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <TextBlock Text="S" Foreground="White" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="Thinking" Foreground="{StaticResource TextSecondaryBrush}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,0">
+                            <Ellipse x:Name="ThinkingDot1" Width="5" Height="5" Fill="{StaticResource AccentBrush}" Margin="2,0"/>
+                            <Ellipse x:Name="ThinkingDot2" Width="5" Height="5" Fill="{StaticResource AccentBrush}" Margin="2,0"/>
+                            <Ellipse x:Name="ThinkingDot3" Width="5" Height="5" Fill="{StaticResource AccentBrush}" Margin="2,0"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Button x:Name="BtnStop" Grid.Column="1" Style="{StaticResource StopButtonStyle}" Click="BtnStop_Click" ToolTip="Stop response (Esc)"/>
+                </Grid>
+            </Border>
+
+            <!-- Timeline Panel for Task Progress -->
+            <Border x:Name="TimelinePanelContainer" Grid.Row="3" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Visibility="Collapsed" Padding="16,14">
+                <StackPanel x:Name="TimelineContent">
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TimelineTitle" Grid.Column="0" Text="Task Progress" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Button x:Name="BtnCollapseTimeline" Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Click="BtnCollapseTimeline_Click">
+                            <TextBlock Text="-" Foreground="{StaticResource TextMutedBrush}" FontSize="18" FontWeight="Bold"/>
+                        </Button>
+                    </Grid>
+                    <StackPanel x:Name="TimelineSteps"/>
+                    <Border x:Name="ConfirmationPanel" Visibility="Collapsed" Background="{StaticResource BgTertiaryBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="ConfirmationText" Text="Confirm this action?" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="BtnCancelStep" Content="Cancel" Style="{StaticResource CancelButtonStyle}" FontSize="12" FontWeight="Medium" Click="BtnCancelStep_Click"/>
+                                <Button x:Name="BtnConfirmStep" Content="Confirm" Style="{StaticResource ConfirmButtonStyle}" FontSize="12" FontWeight="Medium" Margin="10,0,0,0" Click="BtnConfirmStep_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Input Area -->
+            <Border Grid.Row="4" Background="{StaticResource BgSecondaryBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Image Preview -->
+                    <Border x:Name="ImagePreviewContainer" Grid.Row="0" Visibility="Collapsed" Background="{StaticResource BgTertiaryBrush}" CornerRadius="14" Margin="0,0,0,12" Padding="12" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Width="56" Height="56" CornerRadius="10" Background="{StaticResource BgElevatedBrush}" ClipToBounds="True">
+                                <Image x:Name="ImagePreview" Stretch="UniformToFill"/>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0">
+                                <TextBlock x:Name="ImageInfoText" Text="Image attached" Foreground="{StaticResource TextPrimaryBrush}" FontSize="14" FontWeight="Medium"/>
+                                <TextBlock x:Name="ImageSizeText" Text="" Foreground="{StaticResource TextMutedBrush}" FontSize="12" Margin="0,2,0,0"/>
+                            </StackPanel>
+
+                            <Button Grid.Column="2" x:Name="BtnRemoveImage" Style="{StaticResource IconButtonStyle}" Click="BtnRemoveImage_Click" ToolTip="Remove image" Width="36" Height="36">
+                                <TextBlock Text="x" Foreground="{StaticResource TextSecondaryBrush}" FontSize="14" FontWeight="SemiBold"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <!-- Input Row -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Attach Button -->
+                        <Button Grid.Column="0" x:Name="BtnAttachImage" Style="{StaticResource IconButtonStyle}" Width="46" Height="46" Click="BtnAttachImage_Click" ToolTip="Attach image (Ctrl+V to paste)" Margin="0,0,10,0">
+                            <Grid>
+                                <Ellipse Width="22" Height="22" Stroke="{StaticResource TextMutedBrush}" StrokeThickness="2"/>
+                                <TextBlock Text="+" FontSize="16" Foreground="{StaticResource TextMutedBrush}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0"/>
+                            </Grid>
+                        </Button>
+
+                        <!-- Input Field -->
+                        <Border Grid.Column="1" Background="{StaticResource BgTertiaryBrush}" CornerRadius="16" Margin="0,0,12,0" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1">
+                            <Grid>
+                                <TextBox x:Name="TxtInput" MinHeight="46" MaxHeight="140" Padding="18,13" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}" Background="Transparent" BorderThickness="0" TextWrapping="Wrap" AcceptsReturn="False" VerticalContentAlignment="Center" KeyDown="TxtInput_KeyDown" PreviewKeyDown="TxtInput_PreviewKeyDown" CaretBrush="{StaticResource AccentBrush}" SelectionBrush="{StaticResource AccentBrush}">
+                                    <TextBox.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="16"/>
+                                        </Style>
+                                    </TextBox.Resources>
+                                </TextBox>
+                                <TextBlock x:Name="PlaceholderText" Text="Type your message..." Foreground="{StaticResource TextDimBrush}" FontSize="15" IsHitTestVisible="False" Padding="18,13" VerticalAlignment="Center" Visibility="Visible"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Send Button -->
+                        <Button Grid.Column="2" x:Name="BtnSend" Style="{StaticResource SendButtonStyle}" Width="50" Height="50" Click="BtnSend_Click" ToolTip="Send message (Enter)">
+                            <Path Data="M5,12 L19,12 M13,6 L19,12 L13,18" Stroke="White" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+                        </Button>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Feedback Dialog Overlay -->
+        <Grid x:Name="FeedbackOverlay" Grid.ColumnSpan="2" Visibility="Collapsed">
+            <!-- Semi-transparent background -->
+            <Border Background="#80000000" MouseDown="FeedbackOverlay_MouseDown"/>
+
+            <!-- Dialog -->
+            <Border Background="{StaticResource BgSecondaryBrush}"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="16"
+                    MaxWidth="400"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    Padding="24">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="32" ShadowDepth="0" Opacity="0.5" Color="#000000"/>
+                </Border.Effect>
+                <StackPanel>
+                    <!-- Header -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <TextBlock x:Name="FeedbackEmoji" Text="thumbsup" FontSize="24" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="FeedbackTitle" Text="Thanks for your feedback!" Foreground="{StaticResource TextPrimaryBrush}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- Comment input -->
+                    <TextBlock Text="Add a comment (optional)" Foreground="{StaticResource TextSecondaryBrush}" FontSize="13" Margin="0,0,0,8"/>
+                    <Border Background="{StaticResource BgTertiaryBrush}" CornerRadius="12" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1">
+                        <TextBox x:Name="FeedbackCommentBox"
+                                 Height="80"
+                                 Padding="12"
+                                 FontSize="14"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 CaretBrush="{StaticResource AccentBrush}"/>
+                    </Border>
+
+                    <!-- Buttons -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                        <Button x:Name="BtnFeedbackSkip" Content="Skip" Style="{StaticResource CancelButtonStyle}" FontSize="13" FontWeight="Medium" Click="BtnFeedbackSkip_Click" Width="80"/>
+                        <Button x:Name="BtnFeedbackSubmit" Content="Submit" Style="{StaticResource ConfirmButtonStyle}" FontSize="13" FontWeight="Medium" Margin="12,0,0,0" Click="BtnFeedbackSubmit_Click" Width="80"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

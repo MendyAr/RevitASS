@@ -431,8 +431,10 @@ namespace Structor.Commands.View
         }
 
         /// <summary>
-        /// Reset view to show all elements by disabling temporary hide/isolate mode.
-        /// Uses View.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate).
+        /// Reset view to show all elements by:
+        /// 1. Disabling temporary hide/isolate mode
+        /// 2. Unhiding all permanently hidden elements
+        /// 3. Showing all hidden categories
         /// </summary>
         /// <returns>Result message confirming the reset</returns>
         public string ResetView()
@@ -445,9 +447,8 @@ namespace Structor.Commands.View
                 if (viewValidation != null)
                     return viewValidation;
 
-                // Check if view supports temporary view modes
-                if (activeView.TemporaryViewModes == null)
-                    return $"Error: View '{activeView.Name}' does not support temporary view modes.";
+                var results = new StringBuilder();
+                int actionsPerformed = 0;
 
                 using (Transaction trans = new Transaction(_doc, "Reset View Visibility"))
                 {
@@ -455,26 +456,70 @@ namespace Structor.Commands.View
 
                     try
                     {
-                        // Check if view is currently in temporary hide/isolate mode
-                        bool wasInTempMode = activeView.IsInTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+                        // 1. Disable temporary hide/isolate mode
+                        if (activeView.TemporaryViewModes != null)
+                        {
+                            bool wasInTempMode = activeView.IsInTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+                            if (wasInTempMode)
+                            {
+                                activeView.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+                                results.AppendLine("- Disabled temporary hide/isolate mode");
+                                actionsPerformed++;
+                            }
+                        }
 
-                        // Disable temporary hide/isolate mode
-                        activeView.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+                        // 2. Unhide all permanently hidden elements in this view
+                        // IMPORTANT: Use document-wide collector, not view collector
+                        // View collector only returns VISIBLE elements, so hidden ones won't be found!
+                        var hiddenElements = new FilteredElementCollector(_doc)
+                            .WhereElementIsNotElementType()
+                            .Where(e => e.IsHidden(activeView) && e.CanBeHidden(activeView))
+                            .Select(e => e.Id)
+                            .ToList();
+
+                        if (hiddenElements.Count > 0)
+                        {
+                            activeView.UnhideElements(hiddenElements);
+                            results.AppendLine($"- Unhid {hiddenElements.Count} permanently hidden elements");
+                            actionsPerformed++;
+                        }
+
+                        // 3. Show all hidden categories
+                        int categoriesShown = 0;
+                        foreach (Category cat in _doc.Settings.Categories)
+                        {
+                            try
+                            {
+                                if (cat != null && activeView.CanCategoryBeHidden(cat.Id))
+                                {
+                                    if (activeView.GetCategoryHidden(cat.Id))
+                                    {
+                                        activeView.SetCategoryHidden(cat.Id, false);
+                                        categoriesShown++;
+                                    }
+                                }
+                            }
+                            catch { /* Skip categories that can't be modified */ }
+                        }
+
+                        if (categoriesShown > 0)
+                        {
+                            results.AppendLine($"- Showed {categoriesShown} hidden categories");
+                            actionsPerformed++;
+                        }
 
                         trans.Commit();
 
                         // Force view refresh to ensure visibility changes are applied immediately
                         _uidoc.RefreshActiveView();
 
-                        if (wasInTempMode)
+                        if (actionsPerformed > 0)
                         {
-                            return $"View '{activeView.Name}' reset successfully. Temporary hide/isolate mode disabled, all elements are now visible.";
+                            return $"View '{activeView.Name}' reset successfully. All elements should now be visible.\n\nActions performed:\n{results}";
                         }
                         else
                         {
-                            return $"View '{activeView.Name}' was not in temporary hide/isolate mode. No changes made.\n\n" +
-                                   "Note: If elements are hidden using permanent category hiding or element hiding, " +
-                                   "use ShowCategories() to restore visibility.";
+                            return $"View '{activeView.Name}' was already showing all elements. No changes needed.";
                         }
                     }
                     catch (Exception ex)

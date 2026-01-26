@@ -27,9 +27,9 @@ namespace Structor.Commands
     /// </summary>
     public class RevitCommandHandler
     {
-        private readonly UIDocument _uidoc;
-        private readonly CommandFacade _facade;
-        private readonly IElementCache _cache;
+        private UIDocument _uidoc;
+        private CommandFacade _facade;
+        private IElementCache _cache;
         private readonly ConcurrentQueue<CommandRequest> _pendingRequests;
         private UIApplication _uiApp;
         private bool _isRegistered;
@@ -41,6 +41,19 @@ namespace Structor.Commands
             _facade = new CommandFacade(uidoc, _cache);
             _pendingRequests = new ConcurrentQueue<CommandRequest>();
             _isRegistered = false;
+        }
+
+        /// <summary>
+        /// Update the document context when the active document changes.
+        /// Used by DockablePane which persists across document switches.
+        /// </summary>
+        public void UpdateDocument(UIDocument uidoc)
+        {
+            if (uidoc == null) return;
+
+            _uidoc = uidoc;
+            _cache = new ElementCache(uidoc.Document);
+            _facade = new CommandFacade(uidoc, _cache);
         }
 
         /// <summary>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Autodesk.Revit.DB;
+using Structor.Core;
 
 namespace Structor.Queries.Elements
 {
@@ -53,7 +54,7 @@ namespace Structor.Queries.Elements
 
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    var level = FindLevelByName(levelName);
+                    var level = LevelResolver.FindLevel(_doc, levelName);
                     if (level != null)
                     {
                         collector = collector.WherePasses(new ElementLevelFilter(level.Id));
@@ -98,7 +99,7 @@ namespace Structor.Queries.Elements
 
                 if (!string.IsNullOrEmpty(levelName))
                 {
-                    var level = FindLevelByName(levelName);
+                    var level = LevelResolver.FindLevel(_doc, levelName);
                     if (level != null)
                     {
                         collector = collector.WherePasses(new ElementLevelFilter(level.Id));
@@ -121,7 +122,7 @@ namespace Structor.Queries.Elements
         {
             try
             {
-                var level = FindLevelByName(levelName);
+                var level = LevelResolver.FindLevel(_doc, levelName);
                 if (level == null)
                 {
                     return $"Error: Level '{levelName}' not found";
@@ -158,14 +159,6 @@ namespace Structor.Queries.Elements
                 .OfClass(typeof(Grid))
                 .Cast<Grid>()
                 .FirstOrDefault(g => g.Name.Equals(gridName, StringComparison.OrdinalIgnoreCase));
-        }
-
-        public Level FindLevelByName(string levelName)
-        {
-            return new FilteredElementCollector(_doc)
-                .OfClass(typeof(Level))
-                .Cast<Level>()
-                .FirstOrDefault(l => l.Name.Equals(levelName, StringComparison.OrdinalIgnoreCase));
         }
 
         public Category FindCategoryByName(string categoryName)

@@ -186,9 +186,9 @@ async def _load_conversation_history(repo, conversation_id: str) -> List[genai_t
 async def _update_conversation_tokens(repo, conversation_id: str, token_usage: Dict[str, int]) -> None:
     """Update conversation token aggregates (adds to existing totals)."""
     try:
-        prompt_tokens = token_usage.get("prompt_token_count", 0)
-        output_tokens = token_usage.get("candidates_token_count", 0)
-        cached_tokens = token_usage.get("cached_content_token_count", 0)
+        prompt_tokens = token_usage.get("prompt_token_count") or 0
+        output_tokens = token_usage.get("candidates_token_count") or 0
+        cached_tokens = token_usage.get("cached_content_token_count") or 0
 
         if prompt_tokens or output_tokens or cached_tokens:
             await repo.update_conversation_tokens(
@@ -297,6 +297,7 @@ async def _run_v3_agent(
         result_text = result.get("response", "Task completed.")
         function_calls = result.get("function_calls", [])
         tools_used = result.get("tools_used", [])
+        domains = result.get("domains", [])
         token_usage = result.get("token_usage", {})
 
         # Calculate metrics
@@ -306,6 +307,8 @@ async def _run_v3_agent(
             "llm_calls": 1 + len(function_calls),  # Initial + function calling rounds
             "tools_filtered_count": len(tools_used),
             "tools_executed": len(function_calls),
+            "domains": domains,
+            "domain_count": len(domains),
             "duration_ms": duration_ms,
             "token_usage": token_usage
         }
@@ -318,10 +321,10 @@ async def _run_v3_agent(
                 role=MessageRole.ASSISTANT,
                 content=result_text,
                 task_id=task_id,
-                prompt_tokens=token_usage.get("prompt_token_count", 0),
-                output_tokens=token_usage.get("candidates_token_count", 0),
-                cached_tokens=token_usage.get("cached_content_token_count", 0),
-                total_tokens=token_usage.get("total_token_count", 0)
+                prompt_tokens=token_usage.get("prompt_token_count") or 0,
+                output_tokens=token_usage.get("candidates_token_count") or 0,
+                cached_tokens=token_usage.get("cached_content_token_count") or 0,
+                total_tokens=token_usage.get("total_token_count") or 0
             )
         except Exception as e:
             logger.warning(f"Failed to save assistant message: {e}")
@@ -330,16 +333,16 @@ async def _run_v3_agent(
         await _update_conversation_tokens(repo, conversation_id, token_usage)
 
         # Update user lifetime token usage
-        await _update_user_tokens(repo, user_id, token_usage.get("total_token_count", 0))
+        await _update_user_tokens(repo, user_id, token_usage.get("total_token_count") or 0)
 
         await repo.update_task_status(task_id, TaskStatus.COMPLETED, result_text=result_text)
 
         logger.info(
-            f"Task {task_id} completed: tools_selected={len(tools_used)}, "
-            f"tools_executed={len(function_calls)}, duration={duration_ms:.0f}ms, "
-            f"tokens={{prompt: {token_usage.get('prompt_token_count', 0)}, "
-            f"output: {token_usage.get('candidates_token_count', 0)}, "
-            f"cached: {token_usage.get('cached_content_token_count', 0)}}}"
+            f"Task {task_id} completed: domains={domains}, tools={len(tools_used)}, "
+            f"executed={len(function_calls)}, duration={duration_ms:.0f}ms, "
+            f"tokens={{prompt: {token_usage.get('prompt_token_count') or 0}, "
+            f"output: {token_usage.get('candidates_token_count') or 0}, "
+            f"cached: {token_usage.get('cached_content_token_count') or 0}}}"
         )
 
     except Exception as e:

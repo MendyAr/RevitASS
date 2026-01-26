@@ -48,6 +48,9 @@ namespace Structor.Commands.Creation
 
                     trans.Commit();
 
+                    // Invalidate cache so new grid is available immediately
+                    _cache.Invalidate();
+
                     double lengthMm = gridLine.Length * 304.8;
                     return $"Grid created successfully\n" +
                            $"Grid Name: {gridName}\n" +
@@ -88,6 +91,9 @@ namespace Structor.Commands.Creation
                     level.Name = levelName;
 
                     trans.Commit();
+
+                    // Invalidate cache so new level is available immediately
+                    _cache.Invalidate();
 
                     return $"Level created successfully\n" +
                            $"Level Name: {levelName}\n" +

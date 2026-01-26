@@ -23,6 +23,7 @@ from ....core.firebase_security import verify_firebase_token
 from ....db import get_dataconnect_repository
 from ....dependencies import get_session_manager
 from ....config import settings
+from ....agents_v3.llm import get_structor_llm
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 logger = logging.getLogger(__name__)
@@ -170,6 +171,10 @@ async def delete_conversation(
 
     if not success:
         raise HTTPException(status_code=404, detail="Conversation not found")
+
+    # Clean up LLM state (chat + domain tracking)
+    llm = get_structor_llm()
+    llm.delete_session(conversation_id)
 
     logger.info(f"Deleted conversation {conversation_id} for user {user_id}")
 

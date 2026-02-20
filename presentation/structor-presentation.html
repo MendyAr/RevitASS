@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Structor - עוזר AI לרוויט</title>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --slide-bg: #ffffff;
+            --text-main: #1e293b;
+            --primary: #2563eb;
+            --secondary: #0f172a;
+            --accent: #3b82f6;
+            --success: #16a34a;
+            --warning: #f59e0b;
+            --danger: #dc2626;
+            --muted: #64748b;
+            --light-bg: #f8fafc;
+            --slide-width: 1200px;
+            --slide-height: 675px;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0f172a;
+            font-family: 'Rubik', sans-serif;
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #presentation-container {
+            width: var(--slide-width);
+            height: var(--slide-height);
+            background-color: var(--slide-bg);
+            position: relative;
+            overflow: hidden;
+            border-radius: 8px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+
+        .slide {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 3rem 4rem;
+            box-sizing: border-box;
+            opacity: 0;
+            transform: translateX(100px);
+            transition: opacity 0.4s ease, transform 0.4s ease;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .slide.active {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: all;
+            z-index: 10;
+        }
+
+        .slide-header {
+            margin-bottom: 2rem;
+            border-bottom: 3px solid var(--accent);
+            padding-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 { font-size: 3.5rem; margin: 0; color: var(--secondary); line-height: 1.2; }
+        h2 { font-size: 2.2rem; margin: 0; color: var(--primary); }
+        h3 { font-size: 1.4rem; color: var(--secondary); margin-bottom: 0.5rem; }
+
+        .slide-number {
+            font-size: 1.2rem;
+            color: #94a3b8;
+            font-weight: bold;
+        }
+
+        .content-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2.5rem;
+            flex: 1;
+        }
+
+        .full-content {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            flex: 1;
+        }
+
+        ul { list-style: none; padding: 0; margin: 0; }
+        li {
+            margin-bottom: 0.7rem;
+            font-size: 1.2rem;
+            padding-right: 1.5rem;
+            position: relative;
+            line-height: 1.5;
+        }
+        li::before {
+            content: "•";
+            color: var(--accent);
+            font-weight: bold;
+            position: absolute;
+            right: 0;
+        }
+
+        .example-box {
+            background: var(--light-bg);
+            border-right: 4px solid var(--accent);
+            padding: 1.5rem;
+            border-radius: 8px;
+            margin: 0.5rem 0;
+        }
+
+        .example-question {
+            font-size: 1.3rem;
+            color: var(--primary);
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+        }
+
+        .example-answer {
+            color: var(--muted);
+            font-size: 1.1rem;
+        }
+
+        .feature-card {
+            background: var(--light-bg);
+            padding: 1.5rem;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .feature-icon {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .feature-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--secondary);
+            margin-bottom: 0.3rem;
+        }
+
+        .feature-desc {
+            font-size: 1rem;
+            color: var(--muted);
+        }
+
+        .stat-box {
+            text-align: center;
+            padding: 1.5rem;
+        }
+
+        .stat-number {
+            font-size: 4rem;
+            font-weight: 700;
+            color: var(--primary);
+            line-height: 1;
+        }
+
+        .stat-label {
+            font-size: 1.2rem;
+            color: var(--muted);
+            margin-top: 0.5rem;
+        }
+
+        .tool-category {
+            background: var(--light-bg);
+            padding: 1.2rem 1.5rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+
+        .tool-category-title {
+            font-weight: 700;
+            color: var(--primary);
+            font-size: 1.1rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .tool-list {
+            color: var(--muted);
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+
+        .highlight-box {
+            background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+            border: 2px solid var(--accent);
+            padding: 1.5rem;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .warning-box {
+            background: #fef3c7;
+            border: 2px solid var(--warning);
+            padding: 1.2rem;
+            border-radius: 8px;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 1rem;
+            z-index: 100;
+        }
+
+        button {
+            background: rgba(0,0,0,0.6);
+            color: white;
+            border: none;
+            padding: 0.6rem 2rem;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-family: 'Rubik', sans-serif;
+            transition: background 0.2s;
+        }
+
+        button:hover { background: var(--accent); }
+        button:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        .title-slide {
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            color: white;
+        }
+        .title-slide h1 { color: white; font-size: 5rem; margin-bottom: 1rem; }
+        .title-slide h2 { color: var(--accent); font-size: 2rem; }
+        .title-slide p { font-size: 1.5rem; opacity: 0.8; margin-top: 2rem; }
+
+        .end-slide {
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            color: white;
+        }
+
+        #slideIndicator {
+            color: white;
+            display: flex;
+            align-items: center;
+            font-size: 1rem;
+            min-width: 60px;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="presentation-container">
+
+    <!-- שקף 1: פתיחה -->
+    <div class="slide title-slide active" data-step="1">
+        <h1>Structor</h1>
+        <h2>דבר עם המודל שלך בעברית</h2>
+        <p>עוזר AI לאוטודסק רוויט 2026</p>
+    </div>
+
+    <!-- שקף 2: מה זה -->
+    <div class="slide" data-step="2">
+        <div class="slide-header">
+            <h2>מה זה Structor?</h2>
+            <span class="slide-number">2/15</span>
+        </div>
+        <div class="content-grid">
+            <div>
+                <p style="font-size: 1.4rem; line-height: 1.7; margin-bottom: 2rem;">
+                    Structor הוא תוסף לרוויט שמאפשר לך לשאול שאלות ולבקש פעולות <strong>בשפה טבעית</strong> - עברית או אנגלית.
+                </p>
+                <p style="font-size: 1.4rem; line-height: 1.7;">
+                    במקום לחפש בתפריטים או לספור ידנית - פשוט שואלים.
+                </p>
+            </div>
+            <div>
+                <div class="example-box">
+                    <div class="example-question">"כמה קירות חוץ יש בקומה 2?"</div>
+                    <div class="example-answer">→ מקבל תשובה מיידית עם כמות, שטח כולל, ואפשרות לסמן אותם</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">"צור חתך דרך ציר B"</div>
+                    <div class="example-answer">→ נוצר חתך חדש במיקום הנכון</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">"הסתר את כל הריהוט"</div>
+                    <div class="example-answer">→ קטגוריית הריהוט מוסתרת בתצוגה הנוכחית</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 3: יכולות -->
+    <div class="slide" data-step="3">
+        <div class="slide-header">
+            <h2>מה אפשר לעשות?</h2>
+            <span class="slide-number">3/15</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-top: 1rem;">
+            <div class="feature-card">
+                <div class="feature-icon">🔍</div>
+                <div class="feature-title">לשאול</div>
+                <div class="feature-desc">כמויות, מידות, סטטיסטיקות</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔎</div>
+                <div class="feature-title">לחפש</div>
+                <div class="feature-desc">אלמנטים לפי קריטריונים</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">📊</div>
+                <div class="feature-title">לנתח</div>
+                <div class="feature-desc">פתחים, חיבורים, חפיפות</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">⚠️</div>
+                <div class="feature-title">לאתר בעיות</div>
+                <div class="feature-desc">כפילויות, ניתוקים, שגיאות</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">➕</div>
+                <div class="feature-title">ליצור</div>
+                <div class="feature-desc">קירות, רצפות, תצוגות</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">✏️</div>
+                <div class="feature-title">לערוך</div>
+                <div class="feature-desc">להזיז, לסובב, לשנות</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">👁️</div>
+                <div class="feature-title">לשלוט בתצוגה</div>
+                <div class="feature-desc">הסתר, בודד, צבע</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🗑️</div>
+                <div class="feature-title">למחוק</div>
+                <div class="feature-desc">בודד או לפי פילטר</div>
+            </div>
+        </div>
+        <div class="highlight-box" style="margin-top: 2rem;">
+            <span style="font-size: 2rem; font-weight: 700; color: var(--primary);">85 כלים</span>
+            <span style="font-size: 1.3rem; color: var(--muted); margin-right: 1rem;">41 שאילתות + 44 פקודות</span>
+        </div>
+    </div>
+
+    <!-- שקף 4: דוגמאות שאילתות -->
+    <div class="slide" data-step="4">
+        <div class="slide-header">
+            <h2>דוגמאות: שאלות שאפשר לשאול</h2>
+            <span class="slide-number">4/15</span>
+        </div>
+        <div class="content-grid">
+            <div>
+                <h3>כמויות וסטטיסטיקות</h3>
+                <ul>
+                    <li>"כמה עמודים יש בפרויקט?"</li>
+                    <li>"מה השטח הכולל של הרצפות בקומה 3?"</li>
+                    <li>"כמה בטון יש בעמודים?"</li>
+                    <li>"תן לי סיכום של הפרויקט"</li>
+                </ul>
+                <h3 style="margin-top: 1.5rem;">חיפוש</h3>
+                <ul>
+                    <li>"מצא את כל הדלתות ברוחב 90 ס"מ"</li>
+                    <li>"איזה אלמנטים יש בין ציר A לציר C?"</li>
+                    <li>"הראה לי את כל הקירות המבניים"</li>
+                </ul>
+            </div>
+            <div>
+                <h3>ניתוח</h3>
+                <ul>
+                    <li>"יש עמודים כפולים?"</li>
+                    <li>"יש עמודים תלויים (ללא תמיכה)?"</li>
+                    <li>"מה הפתחים בקיר הזה?"</li>
+                    <li>"איזה רצפות משופעות?"</li>
+                </ul>
+                <h3 style="margin-top: 1.5rem;">מידע על תצוגות</h3>
+                <ul>
+                    <li>"איזה תצוגות יש בפרויקט?"</li>
+                    <li>"מה התבניות הזמינות?"</li>
+                    <li>"מה הקנ"מ של התצוגה הנוכחית?"</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 5: דוגמאות פקודות -->
+    <div class="slide" data-step="5">
+        <div class="slide-header">
+            <h2>דוגמאות: פעולות שאפשר לבקש</h2>
+            <span class="slide-number">5/15</span>
+        </div>
+        <div class="content-grid">
+            <div>
+                <h3>יצירה</h3>
+                <ul>
+                    <li>"צור חתך דרך ציר 5"</li>
+                    <li>"צור תוכנית קומה לקומה 2"</li>
+                    <li>"צור תצוגת 3D"</li>
+                    <li>"הוסף דלת לקיר הזה"</li>
+                </ul>
+                <h3 style="margin-top: 1.5rem;">עריכה</h3>
+                <ul>
+                    <li>"העתק את העמודים לקומה 4"</li>
+                    <li>"הזז את האלמנט הזה מטר ימינה"</li>
+                    <li>"שנה את קנה המידה ל-1:100"</li>
+                </ul>
+            </div>
+            <div>
+                <h3>תצוגה וגרפיקה</h3>
+                <ul>
+                    <li>"הסתר את כל הריהוט"</li>
+                    <li>"הראה רק קונסטרוקציה"</li>
+                    <li>"צבע את העמודים באדום"</li>
+                    <li>"בודד את הקירות החיצוניים"</li>
+                    <li>"סמן את האלמנטים האלה"</li>
+                </ul>
+                <h3 style="margin-top: 1.5rem;">מחיקה</h3>
+                <ul>
+                    <li>"מחק את האלמנט הזה"</li>
+                    <li>"מחק את כל הקירות הפנימיים בקומה 1"</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 6: 41 שאילתות -->
+    <div class="slide" data-step="6">
+        <div class="slide-header">
+            <h2>41 שאילתות - קריאה בלבד</h2>
+            <span class="slide-number">6/15</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+            <div class="tool-category">
+                <div class="tool-category-title">📁 הקשר הפרויקט (3)</div>
+                <div class="tool-list">סיכום כללי, סטטיסטיקות, מידע על אלמנטים נבחרים</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title">🔍 חיפוש אלמנטים (5)</div>
+                <div class="tool-list">לפי קטגוריה, קומה, צירים, מידות, פרטים מלאים</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title">📋 רשימות סוגים (9)</div>
+                <div class="tool-list">צירים, קומות, סוגי קירות/דלתות/חלונות/רצפות/תקרות/קורות/עמודים</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title">🧱 ניתוח קירות (6)</div>
+                <div class="tool-list">לפי סוג, מיקום גיאומטרי, פתחים, חלונות ודלתות</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title">🏗️ ניתוח רצפות (7)</div>
+                <div class="tool-list">לפי קומה, חיבורים, שיפועים, פתחים, הפרשי גובה</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title">📐 ניתוח מרחבי (7)</div>
+                <div class="tool-list">נפח, מרחקים, חפיפות, עמודים תלויים, אלמנטים מנותקים, קורות משופעות</div>
+            </div>
+            <div class="tool-category" style="grid-column: span 2;">
+                <div class="tool-category-title">👁️ מידע תצוגות (4)</div>
+                <div class="tool-list">רשימת תצוגות, תבניות, תצוגה פעילה, מאפייני תצוגה</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 7: 44 פקודות -->
+    <div class="slide" data-step="7">
+        <div class="slide-header">
+            <h2>44 פקודות - כתיבה ועריכה</h2>
+            <span class="slide-number">7/15</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+            <div class="tool-category">
+                <div class="tool-category-title">➕ יצירת אלמנטים (11)</div>
+                <div class="tool-list">קיר, רצפה, תקרה, דלת, חלון, עמוד, קורה, חדר, ציר, קומה, גיליון</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title">✏️ עריכה (6)</div>
+                <div class="tool-list">שינוי פרמטר, הזזה, סיבוב, העתקה, העתקה לקומה, איפוס פרופיל</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title" style="color: var(--danger);">🗑️ מחיקה (4)</div>
+                <div class="tool-list">מחיקת אלמנט, מחיקה לפי פילטר, מחיקה בין צירים, מחיקת פתחים</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title" style="color: #7c3aed;">👁️ נראות בתצוגה (8)</div>
+                <div class="tool-list">הסתר/הצג קטגוריות, בידוד קטגוריות/אלמנטים, איפוס, סימון</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title" style="color: #7c3aed;">📄 יצירת תצוגות (7)</div>
+                <div class="tool-list">תוכנית קומה, תוכנית תקרה, חתך, חזית, 3D, פרט מוגדל, שכפול</div>
+            </div>
+            <div class="tool-category">
+                <div class="tool-category-title" style="color: #7c3aed;">⚙️ ניהול תצוגות (6)</div>
+                <div class="tool-list">מעבר לתצוגה, שינוי שם, מחיקה, תבנית, קנ"מ, רמת פירוט</div>
+            </div>
+            <div class="tool-category" style="grid-column: span 2;">
+                <div class="tool-category-title" style="color: #7c3aed;">🎨 גרפיקה (2)</div>
+                <div class="tool-list">צביעת קטגוריה, צביעת אלמנטים ספציפיים</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 8: בטיחות -->
+    <div class="slide" data-step="8">
+        <div class="slide-header">
+            <h2>בטיחות</h2>
+            <span class="slide-number">8/15</span>
+        </div>
+        <div class="content-grid">
+            <div>
+                <h3>פעולות הרסניות דורשות אישור</h3>
+                <p style="font-size: 1.2rem; line-height: 1.7; margin-top: 1rem;">
+                    כשמבקשים למחוק אלמנטים רבים, המערכת מציגה קודם מה עומד להימחק ומבקשת אישור.
+                </p>
+                <div class="warning-box" style="margin-top: 1.5rem;">
+                    <strong>⚠️ דוגמה:</strong><br>
+                    "מחק את כל הקירות בקומה 1"<br>
+                    → "נמצאו 47 קירות. למחוק?"
+                </div>
+            </div>
+            <div>
+                <h3>מה מוגן?</h3>
+                <ul style="margin-top: 1rem;">
+                    <li>מחיקה לפי פילטר (הרבה אלמנטים)</li>
+                    <li>מחיקה בין צירים</li>
+                    <li>מחיקת פתחים מקירות</li>
+                    <li>מחיקת תצוגות</li>
+                </ul>
+                <h3 style="margin-top: 1.5rem;">מה לא דורש אישור?</h3>
+                <ul>
+                    <li>שאילתות (קריאה בלבד)</li>
+                    <li>יצירה ועריכה</li>
+                    <li>שינויי תצוגה</li>
+                    <li>מחיקת אלמנט בודד</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 9: איך עובדים -->
+    <div class="slide" data-step="9">
+        <div class="slide-header">
+            <h2>איך עובדים עם Structor?</h2>
+            <span class="slide-number">9/15</span>
+        </div>
+        <div class="full-content">
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; margin-top: 1rem;">
+                <div style="text-align: center;">
+                    <div style="font-size: 4rem; color: var(--primary); font-weight: 700;">1</div>
+                    <h3>פותחים את הפאנל</h3>
+                    <p style="color: var(--muted);">Structor נמצא בלשונית Add-ins ברוויט</p>
+                </div>
+                <div style="text-align: center;">
+                    <div style="font-size: 4rem; color: var(--primary); font-weight: 700;">2</div>
+                    <h3>מתחברים</h3>
+                    <p style="color: var(--muted);">התחברות חד-פעמית עם אימייל וסיסמה</p>
+                </div>
+                <div style="text-align: center;">
+                    <div style="font-size: 4rem; color: var(--primary); font-weight: 700;">3</div>
+                    <h3>כותבים</h3>
+                    <p style="color: var(--muted);">שאלה או בקשה בשפה חופשית</p>
+                </div>
+                <div style="text-align: center;">
+                    <div style="font-size: 4rem; color: var(--primary); font-weight: 700;">4</div>
+                    <h3>מקבלים תשובה</h3>
+                    <p style="color: var(--muted);">תוך 2-3 שניות בממוצע</p>
+                </div>
+            </div>
+            <div class="highlight-box" style="margin-top: 3rem;">
+                <p style="font-size: 1.3rem; margin: 0;">
+                    <strong>שיחה רציפה:</strong> אפשר לבנות על תשובות קודמות. "עכשיו צבע אותם באדום" - והמערכת יודעת על מה מדברים.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 10: דוגמה לתהליך עבודה -->
+    <div class="slide" data-step="10">
+        <div class="slide-header">
+            <h2>דוגמה: תהליך עבודה</h2>
+            <span class="slide-number">10/15</span>
+        </div>
+        <div class="full-content">
+            <div style="display: flex; flex-direction: column; gap: 1rem;">
+                <div class="example-box">
+                    <div class="example-question">👤 "יש עמודים כפולים בפרויקט?"</div>
+                    <div class="example-answer">🤖 "כן, מצאתי 3 זוגות של עמודים חופפים בקומות 1-2. רוצה שאסמן אותם?"</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">👤 "כן"</div>
+                    <div class="example-answer">🤖 "סימנתי 6 עמודים. האם למחוק את הכפולים?"</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">👤 "לא, קודם תראה לי רק אותם"</div>
+                    <div class="example-answer">🤖 "בודדתי את 6 העמודים הכפולים בתצוגה הנוכחית."</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">👤 "מחק את אלה שבקומה 2"</div>
+                    <div class="example-answer">🤖 "נמצאו 2 עמודים כפולים בקומה 2. למחוק?" → אישור → "נמחקו 2 עמודים."</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 11: יתרונות -->
+    <div class="slide" data-step="11">
+        <div class="slide-header">
+            <h2>למה להשתמש ב-Structor?</h2>
+            <span class="slide-number">11/15</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; margin-top: 1rem;">
+            <div class="feature-card" style="padding: 2rem;">
+                <div class="feature-icon">⚡</div>
+                <div class="feature-title" style="font-size: 1.5rem;">חוסך זמן</div>
+                <div class="feature-desc" style="font-size: 1.1rem; margin-top: 1rem;">
+                    פעולות שלוקחות דקות בתפריטים - מתבצעות בשניות בודדות
+                </div>
+            </div>
+            <div class="feature-card" style="padding: 2rem;">
+                <div class="feature-icon">✓</div>
+                <div class="feature-title" style="font-size: 1.5rem;">מפחית טעויות</div>
+                <div class="feature-desc" style="font-size: 1.1rem; margin-top: 1rem;">
+                    אין ספירות ידניות, אין "שכחתי לבדוק", מציאת בעיות אוטומטית
+                </div>
+            </div>
+            <div class="feature-card" style="padding: 2rem;">
+                <div class="feature-icon">🎓</div>
+                <div class="feature-title" style="font-size: 1.5rem;">קל ללמידה</div>
+                <div class="feature-desc" style="font-size: 1.1rem; margin-top: 1rem;">
+                    אין צורך בהכשרה - פשוט שואלים בשפה טבעית
+                </div>
+            </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-top: 2rem;">
+            <div class="stat-box">
+                <div class="stat-number">85</div>
+                <div class="stat-label">כלים</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number">2s</div>
+                <div class="stat-label">זמן תגובה</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number">2</div>
+                <div class="stat-label">שפות</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number">0</div>
+                <div class="stat-label">הכשרה נדרשת</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 12: שפות -->
+    <div class="slide" data-step="12">
+        <div class="slide-header">
+            <h2>עברית ואנגלית</h2>
+            <span class="slide-number">12/15</span>
+        </div>
+        <div class="content-grid">
+            <div>
+                <h3>עברית מלאה</h3>
+                <div class="example-box">
+                    <div class="example-question">"כמה קירות יש בקומה 2?"</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">"הסתר את הריהוט"</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">"צור חתך לאורך ציר B"</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">"יש עמודים כפולים?"</div>
+                </div>
+            </div>
+            <div>
+                <h3>אנגלית</h3>
+                <div class="example-box">
+                    <div class="example-question">"How many walls on Level 2?"</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">"Hide furniture"</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">"Create section along Grid B"</div>
+                </div>
+                <div class="example-box">
+                    <div class="example-question">"Any duplicate columns?"</div>
+                </div>
+            </div>
+        </div>
+        <p style="text-align: center; margin-top: 2rem; font-size: 1.2rem; color: var(--muted);">
+            אפשר גם לערבב - לשאול בעברית ולקבל תשובה באנגלית או להיפך
+        </p>
+    </div>
+
+    <!-- שקף 13: טכנולוגיה בקצרה -->
+    <div class="slide" data-step="13">
+        <div class="slide-header">
+            <h2>מאחורי הקלעים</h2>
+            <span class="slide-number">13/15</span>
+        </div>
+        <div class="content-grid">
+            <div>
+                <h3>איך זה עובד?</h3>
+                <ul style="margin-top: 1rem;">
+                    <li><strong>Gemini 3</strong> - מודל AI של גוגל שמבין את הבקשה ומחליט מה לעשות</li>
+                    <li><strong>Pinecone</strong> - בוחר את הכלים הרלוונטיים מתוך 85 אפשרויות</li>
+                    <li><strong>Cloud Run</strong> - השרת רץ בענן של גוגל</li>
+                    <li><strong>Revit API</strong> - הביצוע נעשה ישירות ברוויט</li>
+                </ul>
+            </div>
+            <div>
+                <h3>מה זה אומר בשבילך?</h3>
+                <ul style="margin-top: 1rem;">
+                    <li>תשובות מהירות (2-3 שניות)</li>
+                    <li>דיוק גבוה בבחירת הפעולה הנכונה</li>
+                    <li>עובד על כל מחשב עם רוויט 2026</li>
+                    <li>לא צריך להתקין שום דבר נוסף</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 14: מגבלות -->
+    <div class="slide" data-step="14">
+        <div class="slide-header">
+            <h2>מה Structor לא עושה</h2>
+            <span class="slide-number">14/15</span>
+        </div>
+        <div class="content-grid">
+            <div>
+                <h3>מחוץ לתחום</h3>
+                <ul>
+                    <li>תכנון אדריכלי או הנדסי (לא מחליף מהנדס)</li>
+                    <li>חישובים סטטיים</li>
+                    <li>בדיקת תאימות לתקנים</li>
+                    <li>עבודה עם Families מורכבים</li>
+                    <li>Dynamo או Python Scripts</li>
+                </ul>
+            </div>
+            <div>
+                <h3>מגבלות טכניות</h3>
+                <ul>
+                    <li>עובד רק עם רוויט 2026</li>
+                    <li>דורש חיבור לאינטרנט</li>
+                    <li>לא תומך בעבודה על מספר מודלים במקביל</li>
+                    <li>פעולות מורכבות מאוד עלולות להיכשל</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- שקף 15: סיום -->
+    <div class="slide end-slide" data-step="15">
+        <h1 style="font-size: 5rem; margin-bottom: 1rem;">Structor</h1>
+        <h2 style="color: var(--accent); font-size: 2rem;">דבר עם המודל שלך בעברית</h2>
+        <div style="margin-top: 3rem; display: flex; gap: 3rem; justify-content: center;">
+            <div class="stat-box">
+                <div class="stat-number" style="color: white;">85</div>
+                <div class="stat-label" style="color: rgba(255,255,255,0.7);">כלים</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number" style="color: white;">41</div>
+                <div class="stat-label" style="color: rgba(255,255,255,0.7);">שאילתות</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-number" style="color: white;">44</div>
+                <div class="stat-label" style="color: rgba(255,255,255,0.7);">פקודות</div>
+            </div>
+        </div>
+        <p style="margin-top: 4rem; opacity: 0.6;">Revit 2026 + Gemini 3 + Pinecone</p>
+    </div>
+
+    <!-- ניווט -->
+    <div class="controls">
+        <button id="prevBtn" onclick="prevSlide()">הקודם</button>
+        <span id="slideIndicator">1 / 15</span>
+        <button id="nextBtn" onclick="nextSlide()">הבא</button>
+    </div>
+
+</div>
+
+<script>
+    let currentSlide = 1;
+    const totalSlides = 15;
+
+    function updateSlide() {
+        document.querySelectorAll('.slide').forEach(slide => {
+            slide.classList.remove('active');
+        });
+
+        const activeSlide = document.querySelector(`.slide[data-step="${currentSlide}"]`);
+        if (activeSlide) {
+            activeSlide.classList.add('active');
+        }
+
+        document.getElementById('slideIndicator').innerText = `${currentSlide} / ${totalSlides}`;
+        document.getElementById('prevBtn').disabled = currentSlide === 1;
+        document.getElementById('nextBtn').disabled = currentSlide === totalSlides;
+    }
+
+    function nextSlide() {
+        if (currentSlide < totalSlides) {
+            currentSlide++;
+            updateSlide();
+        }
+    }
+
+    function prevSlide() {
+        if (currentSlide > 1) {
+            currentSlide--;
+            updateSlide();
+        }
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') nextSlide();
+        if (e.key === 'ArrowRight') prevSlide();
+        if (e.key === ' ') { e.preventDefault(); nextSlide(); }
+    });
+
+    updateSlide();
+</script>
+
+</body>
+</html>

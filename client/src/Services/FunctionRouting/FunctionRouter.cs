@@ -278,6 +278,28 @@ namespace Structor.Services.FunctionRouting
                         args["levelName"]?.ToString()
                     );
 
+                // View queries
+                case "listViews":
+                    return _queryFacade.ListViews(
+                        args["viewType"]?.ToString(),
+                        args["includeTemplates"]?.ToObject<bool>() ?? false,
+                        args["limit"]?.ToObject<int>() ?? 100
+                    );
+
+                case "listViewTemplates":
+                    return _queryFacade.ListViewTemplates(
+                        args["viewType"]?.ToString()
+                    );
+
+                case "getActiveView":
+                    return _queryFacade.GetActiveView();
+
+                case "getViewProperties":
+                    return _queryFacade.GetViewProperties(
+                        args["viewName"]?.ToString(),
+                        args["viewId"]?.ToString()
+                    );
+
                 default:
                     return $"Error: Unknown query function '{functionName}'";
             }

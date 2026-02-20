@@ -39,6 +39,9 @@ namespace Structor.Commands
 
         // View managers
         private readonly ViewVisibilityManager _viewVisibilityManager;
+        private readonly ViewCreator _viewCreator;
+        private readonly ViewManager _viewManager;
+        private readonly ViewGraphicsManager _viewGraphicsManager;
 
         public CommandFacade(UIDocument uidoc, IElementCache cache)
         {
@@ -66,6 +69,9 @@ namespace Structor.Commands
 
             // Initialize view managers
             _viewVisibilityManager = new ViewVisibilityManager(_uidoc, _cache);
+            _viewCreator = new ViewCreator(_doc, _cache);
+            _viewManager = new ViewManager(_uidoc, _cache);
+            _viewGraphicsManager = new ViewGraphicsManager(_uidoc, _cache);
         }
 
         /// <summary>
@@ -179,6 +185,76 @@ namespace Structor.Commands
 
         public string SelectElements(string[] elementIds, bool clearExisting = true)
             => _viewVisibilityManager.SelectElements(elementIds, clearExisting);
+
+        #endregion
+
+        #region View Creation Methods
+
+        public string CreateFloorPlan(string levelName, string viewName = null, string viewTemplate = null)
+            => _viewCreator.CreateFloorPlan(levelName, viewName, viewTemplate);
+
+        public string CreateCeilingPlan(string levelName, string viewName = null, string viewTemplate = null)
+            => _viewCreator.CreateCeilingPlan(levelName, viewName, viewTemplate);
+
+        public string CreateSection(string startPoint, string endPoint, double bottomElevation = -100,
+            double topElevation = 1000, double farClipOffset = 1000, string viewName = null, string viewTemplate = null)
+            => _viewCreator.CreateSection(startPoint, endPoint, bottomElevation, topElevation, farClipOffset, viewName, viewTemplate);
+
+        public string CreateElevation(string position, string direction, string viewName = null, string viewTemplate = null)
+            => _viewCreator.CreateElevation(position, direction, viewName, viewTemplate);
+
+        public string Create3DView(string viewType = "Isometric", string viewName = null,
+            string cameraPosition = null, string targetPosition = null, string viewTemplate = null)
+            => _viewCreator.Create3DView(viewType, viewName, cameraPosition, targetPosition, viewTemplate);
+
+        public string CreateCallout(string parentViewName, string minPoint, string maxPoint,
+            string viewName = null, string viewTemplate = null)
+            => _viewCreator.CreateCallout(parentViewName, minPoint, maxPoint, viewName, viewTemplate);
+
+        public string DuplicateView(string viewName, string duplicateOption = "Duplicate", string newViewName = null)
+            => _viewCreator.DuplicateView(viewName, duplicateOption, newViewName);
+
+        #endregion
+
+        #region View Management Methods
+
+        public string SwitchToView(string viewName = null, string viewId = null)
+            => _viewManager.SwitchToView(viewName, viewId);
+
+        public string RenameView(string newName, string viewName = null, string viewId = null)
+            => _viewManager.RenameView(newName, viewName, viewId);
+
+        public string DeleteView(string viewName = null, string viewId = null)
+            => _viewManager.DeleteView(viewName, viewId);
+
+        public string ApplyViewTemplate(string templateName, string viewName = null, string viewId = null, bool removeTemplate = false)
+            => _viewManager.ApplyViewTemplate(templateName, viewName, viewId, removeTemplate);
+
+        public string SetViewScale(int scale, string viewName = null, string viewId = null)
+            => _viewManager.SetViewScale(scale, viewName, viewId);
+
+        public string SetViewDetailLevel(string detailLevel, string viewName = null, string viewId = null)
+            => _viewManager.SetViewDetailLevel(detailLevel, viewName, viewId);
+
+        #endregion
+
+        #region View Graphics Methods
+
+        public string SetCategoryOverrides(string categoryName, string projectionLineColor = null,
+            int? projectionLineWeight = null, string projectionLinePattern = null,
+            string surfaceForegroundColor = null, string surfaceBackgroundColor = null,
+            int? surfaceTransparency = null, string cutLineColor = null, int? cutLineWeight = null,
+            bool? halftone = null, bool? visible = null, string viewName = null)
+            => _viewGraphicsManager.SetCategoryOverrides(categoryName, projectionLineColor, projectionLineWeight,
+                projectionLinePattern, surfaceForegroundColor, surfaceBackgroundColor, surfaceTransparency,
+                cutLineColor, cutLineWeight, halftone, visible, viewName);
+
+        public string SetElementOverrides(string[] elementIds, string projectionLineColor = null,
+            int? projectionLineWeight = null, string surfaceForegroundColor = null,
+            string surfaceBackgroundColor = null, int? surfaceTransparency = null,
+            bool? halftone = null, bool clearOverrides = false, string viewName = null)
+            => _viewGraphicsManager.SetElementOverrides(elementIds, projectionLineColor, projectionLineWeight,
+                surfaceForegroundColor, surfaceBackgroundColor, surfaceTransparency, halftone, clearOverrides, viewName);
 
         #endregion
     }

@@ -8,6 +8,7 @@ using Structor.Queries.Walls;
 using Structor.Queries.Floors;
 using Structor.Queries.Beams;
 using Structor.Queries.Spatial;
+using Structor.Queries.Views;
 
 namespace Structor.Queries
 {
@@ -52,6 +53,10 @@ namespace Structor.Queries
         private DistanceCalculator _distanceCalculator;
         private OverlapDetector _overlapDetector;
         private DisconnectionDetector _disconnectionDetector;
+
+        // View providers
+        private ViewLister _viewLister;
+        private ViewDetailsProvider _viewDetailsProvider;
 
         public QueryFacade(Document doc, UIDocument uidoc = null)
         {
@@ -144,6 +149,16 @@ namespace Structor.Queries
 
         public DisconnectionDetector DisconnectionDetector =>
             _disconnectionDetector ??= new DisconnectionDetector(_doc);
+
+        #endregion
+
+        #region View Providers
+
+        public ViewLister ViewLister =>
+            _viewLister ??= new ViewLister(_doc);
+
+        public ViewDetailsProvider ViewDetailsProvider =>
+            _viewDetailsProvider ??= new ViewDetailsProvider(_doc, _uidoc);
 
         #endregion
 
@@ -368,6 +383,34 @@ namespace Structor.Queries
         /// </summary>
         public string FindHangingColumns(string levelName = null, double toleranceCm = 30, bool includeDetails = true, int maxResults = 50) =>
             DisconnectionDetector.FindHangingColumns(levelName, toleranceCm, includeDetails, maxResults);
+
+        #endregion
+
+        #region Convenience Methods - Views
+
+        /// <summary>
+        /// Lists all views in the project, optionally filtered by type
+        /// </summary>
+        public string ListViews(string viewType = null, bool includeTemplates = false, int limit = 100) =>
+            ViewLister.ListViews(viewType, includeTemplates, limit);
+
+        /// <summary>
+        /// Lists all view templates in the project
+        /// </summary>
+        public string ListViewTemplates(string viewType = null) =>
+            ViewLister.ListViewTemplates(viewType);
+
+        /// <summary>
+        /// Gets information about the currently active view
+        /// </summary>
+        public string GetActiveView() =>
+            ViewDetailsProvider.GetActiveView();
+
+        /// <summary>
+        /// Gets detailed properties of a specific view
+        /// </summary>
+        public string GetViewProperties(string viewName = null, string viewId = null) =>
+            ViewDetailsProvider.GetViewProperties(viewName, viewId);
 
         #endregion
     }

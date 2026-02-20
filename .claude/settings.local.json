@@ -24,7 +24,13 @@
       "Bash(gcloud run deploy:*)",
       "Bash(docker build:*)",
       "Bash(wc:*)",
-      "mcp__plugin_firebase_firebase__firestore_query_collection"
+      "mcp__plugin_firebase_firebase__firestore_query_collection",
+      "mcp__plugin_firebase_firebase__firestore_list_collections",
+      "mcp__context7__resolve-library-id",
+      "WebFetch(domain:github.com)",
+      "Bash(powershell:*)",
+      "Bash(gcloud run revisions list:*)",
+      "mcp__sequential-thinking__sequentialthinking"
     ],
     "deny": [],
     "ask": []

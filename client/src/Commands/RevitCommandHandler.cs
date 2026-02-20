@@ -364,6 +364,137 @@ namespace Structor.Commands
                         args["titleBlockName"]?.ToString()
                     );
 
+                // View creation commands
+                case "createFloorPlan":
+                    return _facade.CreateFloorPlan(
+                        args["levelName"]?.ToString(),
+                        args["viewName"]?.ToString(),
+                        args["viewTemplate"]?.ToString()
+                    );
+
+                case "createCeilingPlan":
+                    return _facade.CreateCeilingPlan(
+                        args["levelName"]?.ToString(),
+                        args["viewName"]?.ToString(),
+                        args["viewTemplate"]?.ToString()
+                    );
+
+                case "createSection":
+                    return _facade.CreateSection(
+                        args["startPoint"]?.ToString(),
+                        args["endPoint"]?.ToString(),
+                        args["bottomElevation"]?.ToObject<double>() ?? -100,
+                        args["topElevation"]?.ToObject<double>() ?? 1000,
+                        args["farClipOffset"]?.ToObject<double>() ?? 1000,
+                        args["viewName"]?.ToString(),
+                        args["viewTemplate"]?.ToString()
+                    );
+
+                case "createElevation":
+                    return _facade.CreateElevation(
+                        args["position"]?.ToString(),
+                        args["direction"]?.ToString(),
+                        args["viewName"]?.ToString(),
+                        args["viewTemplate"]?.ToString()
+                    );
+
+                case "create3DView":
+                    return _facade.Create3DView(
+                        args["viewType"]?.ToString() ?? "Isometric",
+                        args["viewName"]?.ToString(),
+                        args["cameraPosition"]?.ToString(),
+                        args["targetPosition"]?.ToString(),
+                        args["viewTemplate"]?.ToString()
+                    );
+
+                case "createCallout":
+                    return _facade.CreateCallout(
+                        args["parentViewName"]?.ToString(),
+                        args["minPoint"]?.ToString(),
+                        args["maxPoint"]?.ToString(),
+                        args["viewName"]?.ToString(),
+                        args["viewTemplate"]?.ToString()
+                    );
+
+                case "duplicateView":
+                    return _facade.DuplicateView(
+                        args["viewName"]?.ToString(),
+                        args["duplicateOption"]?.ToString() ?? "Duplicate",
+                        args["newViewName"]?.ToString()
+                    );
+
+                // View management commands
+                case "switchToView":
+                    return _facade.SwitchToView(
+                        args["viewName"]?.ToString(),
+                        args["viewId"]?.ToString()
+                    );
+
+                case "renameView":
+                    return _facade.RenameView(
+                        args["newName"]?.ToString(),
+                        args["viewName"]?.ToString(),
+                        args["viewId"]?.ToString()
+                    );
+
+                case "deleteView":
+                    return _facade.DeleteView(
+                        args["viewName"]?.ToString(),
+                        args["viewId"]?.ToString()
+                    );
+
+                case "applyViewTemplate":
+                    return _facade.ApplyViewTemplate(
+                        args["templateName"]?.ToString(),
+                        args["viewName"]?.ToString(),
+                        args["viewId"]?.ToString(),
+                        args["removeTemplate"]?.ToObject<bool>() ?? false
+                    );
+
+                case "setViewScale":
+                    return _facade.SetViewScale(
+                        args["scale"]?.ToObject<int>() ?? 100,
+                        args["viewName"]?.ToString(),
+                        args["viewId"]?.ToString()
+                    );
+
+                case "setViewDetailLevel":
+                    return _facade.SetViewDetailLevel(
+                        args["detailLevel"]?.ToString(),
+                        args["viewName"]?.ToString(),
+                        args["viewId"]?.ToString()
+                    );
+
+                // View graphics commands (V/G overrides)
+                case "setCategoryOverrides":
+                    return _facade.SetCategoryOverrides(
+                        args["categoryName"]?.ToString(),
+                        args["projectionLineColor"]?.ToString(),
+                        args["projectionLineWeight"]?.ToObject<int?>(),
+                        args["projectionLinePattern"]?.ToString(),
+                        args["surfaceForegroundColor"]?.ToString(),
+                        args["surfaceBackgroundColor"]?.ToString(),
+                        args["surfaceTransparency"]?.ToObject<int?>(),
+                        args["cutLineColor"]?.ToString(),
+                        args["cutLineWeight"]?.ToObject<int?>(),
+                        args["halftone"]?.ToObject<bool?>(),
+                        args["visible"]?.ToObject<bool?>(),
+                        args["viewName"]?.ToString()
+                    );
+
+                case "setElementOverrides":
+                    return _facade.SetElementOverrides(
+                        args["elementIds"]?.ToObject<string[]>() ?? new string[0],
+                        args["projectionLineColor"]?.ToString(),
+                        args["projectionLineWeight"]?.ToObject<int?>(),
+                        args["surfaceForegroundColor"]?.ToString(),
+                        args["surfaceBackgroundColor"]?.ToString(),
+                        args["surfaceTransparency"]?.ToObject<int?>(),
+                        args["halftone"]?.ToObject<bool?>(),
+                        args["clearOverrides"]?.ToObject<bool>() ?? false,
+                        args["viewName"]?.ToString()
+                    );
+
                 default:
                     return $"Error: Unknown command '{request.FunctionName}'";
             }

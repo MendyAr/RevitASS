@@ -55,7 +55,13 @@ namespace Structor.Services.FunctionRouting
             "measureDistanceBetweenElements",
             "findMultiLevelElements",
             "findDisconnectedElements",
-            "findHangingColumns"
+            "findHangingColumns",
+
+            // View queries
+            "listViews",
+            "listViewTemplates",
+            "getActiveView",
+            "getViewProperties"
         };
 
         /// <summary>
@@ -100,7 +106,28 @@ namespace Structor.Services.FunctionRouting
             "isolateElements",
             "hideElements",
             "showElements",
-            "selectElements"
+            "selectElements",
+
+            // View creation
+            "createFloorPlan",
+            "createCeilingPlan",
+            "createSection",
+            "createElevation",
+            "create3DView",
+            "createCallout",
+            "duplicateView",
+
+            // View management
+            "switchToView",
+            "renameView",
+            "deleteView",
+            "applyViewTemplate",
+            "setViewScale",
+            "setViewDetailLevel",
+
+            // View graphics (V/G overrides)
+            "setCategoryOverrides",
+            "setElementOverrides"
         };
 
         /// <summary>

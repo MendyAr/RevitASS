@@ -120,9 +120,9 @@ server/app/
 │   └── feedback.py         # User feedback
 ├── agents_v3/              # V3 single LLM pipeline
 ├── agents/tools.py         # Tool proxy manager
-├── tools/                  # 61 tool definitions
-│   ├── queries/            # 35+ read-only tools
-│   └── commands/           # 26+ write tools
+├── tools/                  # 85 tool definitions
+│   ├── queries/            # 41 read-only tools
+│   └── commands/           # 44 write tools
 ├── db/
 │   ├── dataconnect_repository.py  # Primary (PostgreSQL via GraphQL)
 │   └── firebase_repository.py     # Legacy (Firestore)
@@ -140,27 +140,28 @@ client/src/
 │   ├── Cache/ElementCache.cs  # Grids, levels, types caching
 │   └── Configuration/AppSettings.cs  # Settings with DPAPI encryption
 ├── Commands/
-│   ├── CommandFacade.cs    # 26+ write operations aggregated
+│   ├── CommandFacade.cs    # 44 write operations aggregated
 │   ├── RevitCommandHandler.cs  # Idling event queue
 │   ├── Creation/           # WallCreator, FloorCreator, etc.
 │   ├── Modification/       # ElementModifier, ElementCopier
 │   ├── Deletion/           # ElementDeleter
-│   └── View/               # ViewVisibilityManager
+│   └── View/               # ViewVisibilityManager, ViewCreator, ViewManager, ViewGraphicsManager
 ├── Queries/
-│   ├── QueryFacade.cs      # 35+ read operations (lazy init)
+│   ├── QueryFacade.cs      # 41 read operations (lazy init)
 │   ├── Context/            # ProjectContext, Statistics
 │   ├── Elements/           # ElementFinder, ElementDetails
 │   ├── Listing/            # GridLister, LevelLister, TypeLister
 │   ├── Walls/              # WallAnalyzer, WallOpenings
 │   ├── Floors/             # FloorAnalyzer, FloorConnections
-│   └── Spatial/            # Volume, Distance, Overlap
+│   ├── Spatial/            # Volume, Distance, Overlap
+│   └── Views/              # ViewLister, ViewDetailsProvider
 ├── Services/
 │   ├── TaskApiClient.cs    # ADK Task API (polling)
 │   ├── CloudApiClient.cs   # Legacy Chat API
 │   ├── FirebaseAuthService.cs  # Firebase REST auth
 │   └── FunctionRouting/
 │       ├── FunctionRouter.cs   # Routes calls to facades
-│       └── FunctionRegistry.cs # 80+ function declarations
+│       └── FunctionRegistry.cs # 85 function declarations
 └── UI/
     ├── ChatPage.xaml.cs    # Dockable pane (primary)
     ├── ChatWindow.xaml.cs  # Modeless window (alternative)
@@ -251,23 +252,38 @@ MAX_SESSIONS=100
 server/app/tools/
 ├── __init__.py       # ALL_TOOLS = QUERY_TOOLS + COMMAND_TOOLS
 ├── registry.py       # FunctionRegistry with domains
-├── queries/          # 35+ read-only tools
+├── queries/          # 41 read-only tools
 │   ├── elements/     # findElementsBetweenGrids, findElementsByCategory
 │   ├── listing/      # listAllGrids, listAllLevels, listAllWallTypes
 │   ├── walls/        # getWallsByType, analyzeWallOpenings
 │   ├── floors/       # getFloorsByLevel, analyzeFloorConnections
 │   ├── beams/        # findSlopedBeams
 │   ├── spatial/      # calculateElementVolume, findOverlappingElements
-│   └── context/      # getProjectStatistics, getProjectContext
-└── commands/         # 26+ write tools
+│   ├── context/      # getProjectStatistics, getProjectContext
+│   └── views/        # listViews, listViewTemplates, getActiveView, getViewProperties
+└── commands/         # 44 write tools
     ├── creation/     # createWall, createDoor, createFloor
     ├── modification/ # modifyElementParameter, moveElement
     ├── deletion/     # deleteElement, deleteElementsByFilter
-    └── view/         # hideCategories, isolateCategories
+    └── view/         # visibility, creation, management, graphics (19 tools)
 ```
 
 ### Domains
 `elements`, `walls`, `floors`, `beams`, `spatial`, `context`, `listing`, `creation`, `modification`, `deletion`, `view`
+
+### Pinecone Sync (IMPORTANT)
+**When adding, modifying, or removing tools, you MUST sync Pinecone:**
+```bash
+# Check sync status
+python -m server.app.agents_v3.pinecone.sync --status
+
+# Re-sync all tools (after adding/removing tools)
+python -m server.app.agents_v3.pinecone.sync --all
+
+# Sync a single tool (after modifying one tool)
+python -m server.app.agents_v3.pinecone.sync --tool <tool_name>
+```
+Pinecone stores tool embeddings for vector search (tool selection). If not synced, new tools won't be discoverable by the LLM.
 
 ## Coding Conventions
 

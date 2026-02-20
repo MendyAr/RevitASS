@@ -144,6 +144,33 @@ class FunctionRegistry:
         cls._register_command("showElements", "view", "visibility")
         cls._register_command("selectElements", "view", "selection")
 
+        # View query functions
+        cls._register_query("listViews", "view", "listing")
+        cls._register_query("listViewTemplates", "view", "listing")
+        cls._register_query("getActiveView", "view", "details")
+        cls._register_query("getViewProperties", "view", "details")
+
+        # View creation commands
+        cls._register_command("createFloorPlan", "view", "creation")
+        cls._register_command("createCeilingPlan", "view", "creation")
+        cls._register_command("createSection", "view", "creation")
+        cls._register_command("createElevation", "view", "creation")
+        cls._register_command("create3DView", "view", "creation")
+        cls._register_command("createCallout", "view", "creation")
+        cls._register_command("duplicateView", "view", "creation")
+
+        # View management commands
+        cls._register_command("switchToView", "view", "management")
+        cls._register_command("renameView", "view", "management")
+        cls._register_command("deleteView", "view", "management", destructive=True)
+        cls._register_command("applyViewTemplate", "view", "management")
+        cls._register_command("setViewScale", "view", "management")
+        cls._register_command("setViewDetailLevel", "view", "management")
+
+        # View graphics commands (V/G overrides)
+        cls._register_command("setCategoryOverrides", "view", "graphics")
+        cls._register_command("setElementOverrides", "view", "graphics")
+
     @classmethod
     def _register_query(cls, name: str, domain: str, category: str) -> None:
         """Register a query function"""

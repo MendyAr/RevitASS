@@ -13,7 +13,7 @@ namespace Structor.Core.Configuration
         /// Base URL of the cloud API server
         /// </summary>
         public string CloudApiUrl { get; set; } = "https://structor-server-826392128066.us-central1.run.app";
-
+        //public string CloudApiUrl { get; set; } = "http://localhost:8000"; // Local development
         // ─────────────────────────────────────────────────────────────────
         // Firebase Configuration
         // ─────────────────────────────────────────────────────────────────
@@ -182,6 +182,7 @@ namespace Structor.Core.Configuration
             {
                 // Production Cloud Run URL
                 CloudApiUrl = "https://structor-server-826392128066.us-central1.run.app",
+                //CloudApiUrl = "http://localhost:8000", // Local development
 
                 // Firebase Configuration
                 FirebaseApiKey = "AIzaSyBRaHNAj4uygHYYMfW06RPuobZhJ-RqtdM",

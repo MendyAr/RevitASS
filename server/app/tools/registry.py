@@ -117,6 +117,7 @@ class FunctionRegistry:
         cls._register_command("modifyElementParameter", "modification", "parameters")
         cls._register_command("moveElement", "modification", "transform")
         cls._register_command("rotateElement", "modification", "transform")
+        cls._register_command("splitMultiLoopFloor", "modification", "transform", destructive=True)
         cls._register_command("copyElement", "modification", "copy")
         cls._register_command("copyElementToLevel", "modification", "copy")
         cls._register_command("resetWallProfile", "modification", "profile")

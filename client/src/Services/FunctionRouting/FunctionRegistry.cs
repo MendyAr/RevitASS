@@ -86,6 +86,7 @@ namespace Structor.Services.FunctionRouting
             "modifyElementParameter",
             "moveElement",
             "rotateElement",
+            "splitMultiLoopFloor",
             "copyElement",
             "copyElementToLevel",
             "resetWallProfile",

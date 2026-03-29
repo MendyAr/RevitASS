@@ -10,11 +10,10 @@ Structor is an AI-powered assistant for Autodesk Revit 2026 using Google Gemini 
 
 ```
 server/
-├── .env                          # Environment configuration (SECRET)
-├── .env.example                  # Example env template
+├── .gcloudignore                # Excludes secrets from deployment
 ├── requirements.txt              # Python dependencies
 ├── Dockerfile                    # Cloud Run deployment
-├── firebase-service-account.json # Firebase credentials (SECRET)
+├── firebase-service-account.json # Firebase credentials (EXCLUDED by .gcloudignore)
 └── app/
     ├── main.py                   # FastAPI application entry point
     ├── config.py                 # Configuration (Pydantic Settings)
@@ -484,27 +483,75 @@ class Session:
 
 ## Deployment
 
-### Docker
+### 1. Prerequisites (Installation)
 
-```dockerfile
-FROM python:3.11-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-COPY . .
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
+Before deploying, you must install and initialize the Google Cloud CLI:
 
-### Cloud Run Deployment
+1.  **Install:** Download the [Google Cloud CLI Installer](https://cloud.google.com/sdk/docs/install#windows).
+2.  **Verify:** Open a new PowerShell window and run:
+    ```powershell
+    gcloud --version
+    ```
+    *(If you get an error, the SDK is not installed or your PATH is not updated.)*
+3.  **Initialize:** Log in to your account:
+    ```powershell
+    gcloud init
+    ```
+    Select your project: `structor-10d26`.
 
-```bash
+### 2. Cloud Run Deployment (The Modern Way)
+
+We use the direct **`--source`** deployment. Google Cloud Build will automatically build the container and deploy it in one step.
+
+```powershell
 cd server
-docker build -t gcr.io/structor-10d26/structor-server .
-docker push gcr.io/structor-10d26/structor-server
-gcloud run deploy structor-server \
-  --image gcr.io/structor-10d26/structor-server \
-  --platform managed
+
+# For Israel (Fastest for local users - me-west1)
+gcloud run deploy structor-server `
+  --source . `
+  --region me-west1 `
+  --platform managed `
+  --allow-unauthenticated
+
+# For USA (Free Tier eligible - us-central1)
+gcloud run deploy structor-server `
+  --source . `
+  --region us-central1 `
+  --platform managed `
+  --allow-unauthenticated
 ```
+
+**What happens during deployment?**
+1. **Packaging**: Your code is sent to Google Cloud (honoring `.gcloudignore`).
+2. **Building**: A Docker image is built automatically using your `Dockerfile`.
+3. **Traffic Shift**: 100% of traffic is automatically routed to the new version.
+4. **Auto-Start**: The server **automatically starts** as soon as the deployment finishes.
+
+### 3. Managing API Keys & Secrets
+
+> **IMPORTANT: Secrets are NOT stored in your code.**
+> Your `.env` file is ignored during deployment for security.
+
+**How are keys preserved?**
+Google Cloud Run **preserves** your environment variables and secret mappings between deployments. When you deploy a new version, it automatically inherits the settings from the previous one.
+
+**How to update them:**
+1. Go to **Cloud Run** in the Google Cloud Console.
+2. Select the `structor-server` service.
+3. Click **Edit & Deploy New Revision**.
+4. Go to the **Variables & Secrets** tab to update values.
+
+### 4. Handling `firebase-service-account.json`
+This file is added to `.gcloudignore`. 
+*   **Why?** You should not upload keys directly into the container image.
+*   **Production:** Cloud Run uses **Application Default Credentials (ADC)**. It will automatically use the permissions of the service account assigned to the Cloud Run service itself.
+
+### 5. Verification
+Verify the server is running by visiting your Cloud Run URL's health endpoint:
+`https://your-server-url.a.run.app/health`
+
+It should return: `{"status": "healthy"}`
+
 
 ---
 

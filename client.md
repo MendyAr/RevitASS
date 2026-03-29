@@ -609,37 +609,43 @@ Token Expiry:
 
 ## Build & Deployment
 
-### Build Commands
+### 1. Build Pipeline (`Build-Package.ps1`)
 
-```bash
-# Debug build
-dotnet build Structor.csproj -c Debug
+We use a PowerShell script to automate the production build and packaging.
 
-# Release build
-dotnet build Structor.csproj -c Release
+```powershell
+.\Build-Package.ps1
 ```
 
-### Installation
+**What it does:**
+1.  Cleans previous builds.
+2.  Builds `Structor.csproj` in **Release** mode.
+3.  Copies the following to a `dist/` folder:
+    -   `Structor.dll`: The main plugin logic.
+    -   `Structor.addin`: The manifest file (automatically updated with the correct path).
+    -   `Resources/`: Icons and assets.
+    -   `installer/`: PowerShell scripts for client-side setup.
+4.  Creates a **ZIP package** (`Structor-vX.Y.Z.zip`) ready for distribution.
 
-1. Copy `Structor.dll` to:
-   ```
-   C:\ProgramData\Autodesk\Revit\Addins\2026\Structor\
-   ```
+### 2. Client-Side Installation
 
-2. Create `Structor.addin` manifest:
-   ```xml
-   <RevitAddIns>
-     <AddIn Type="Application">
-       <Name>Structor</Name>
-       <Assembly>Structor.dll</Assembly>
-       <AddInId>GUID</AddInId>
-       <FullClassName>Structor.StructorApplication</FullClassName>
-       <VendorId>Structor</VendorId>
-     </AddIn>
-   </RevitAddIns>
-   ```
+The ZIP package contains an `INSTALL.bat` file for an effortless one-click installation.
 
-3. Restart Revit
+**Installation Steps for Clients:**
+1.  Extract the ZIP.
+2.  Double-click **`INSTALL.bat`**.
+    -   Installs the manifest to `%APPDATA%\Autodesk\Revit\Addins\2026\`.
+    -   Installs all DLLs and resources to `%APPDATA%\Autodesk\Revit\Addins\2026\Structor\`.
+    -   **Preserves existing settings**: If `settings.json` exists (with user logins), it is NOT overwritten during updates.
+
+---
+
+## Uninstallation
+
+To remove the plugin, the client should:
+1.  Open the `installer/` folder in the installation directory.
+2.  Run `Uninstall-Structor.ps1` with PowerShell.
+    -   Alternatively, they can run `UNINSTALL.bat` from the root of the extracted ZIP.
 
 ---
 

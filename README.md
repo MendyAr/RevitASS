@@ -1,232 +1,102 @@
-# Revit AI Assistant 🤖
+# Structor — AI Assistant for Revit 2026 🤖
 
-AI-powered assistant for Autodesk Revit 2026 using Google Gemini 3 Pro Preview.
+AI-powered assistant for Autodesk Revit 2026 using Google Gemini.
+
+---
 
 ## Architecture
 
 ```
-User (Engineer)
-  ↓ Chat in WPF Window
-Python MCP Server (localhost:8765)
-  ↓ Gemini API with Function Calling
-  ↓ WebSocket to Revit Plugin
-C# Revit Plugin (.NET 8)
-  ↓ ExternalEvent for safe execution
-Revit API (queries + commands)
+User (Revit Plugin)
+  ↓ HTTP (Polling)
+FastAPI Backend (Google Cloud Run)
+  ↓ Tool Selection (Pinecone Vector Search)
+  ↓ Gemini LLM (Function Calling)
+  ↓ Tool Proxy
+Revit Execution Layer (Revit API)
 ```
 
-## Features
+## Key Features
 
-### Query Functions (Read-only)
-- ✅ Find elements between grids
-- ✅ Find elements by category
-- ✅ Find elements by level
-- ✅ Get element details
-- ✅ List all grids
+- **Agentic Workflow**: Multi-step task execution using ADK.
+- **60+ Revit Tools**: support for Queries (35+) and Commands (25+).
+- **Secure Auth**: Firebase Authentication with encrypted token storage.
+- **Clean Deployment**: 1-click installation for clients via PowerShell.
+- **Global Deployment**: Fast response times via Google Cloud Run (US and Israel regions).
 
-### Command Functions (Write operations)
-- ✅ Create wall between grids
-- ✅ Modify element parameters
-- ✅ Delete elements
-- ✅ Move elements in 3D space
-
-## Local Testing Setup
-
-### Prerequisites
-1. **Python 3.9+** installed
-2. **Autodesk Revit 2026** installed
-3. **.NET 8 SDK** installed
-4. **Gemini API Key** (already configured in `mcp-server/config.py`)
-
-### Step 1: Start Python MCP Server
-
-```bash
-cd c:\RevitAss\mcp-server
-
-# Install dependencies (first time only)
-pip install -r requirements.txt
-
-# Start the server
-python websocket_server.py
-```
-
-You should see:
-```
-INFO:__main__:MCP WebSocket Server started on ws://localhost:8765
-```
-
-### Step 2: Build Revit Plugin
-
-⚠️ **IMPORTANT**: Close Revit completely before building!
-
-```bash
-cd c:\RevitAss
-
-# Build the plugin
-dotnet build RevitGeminiChat_NET8.csproj --configuration Debug
-```
-
-### Step 3: Install Revit Add-in
-
-The add-in manifest is already installed at:
-```
-C:\ProgramData\Autodesk\Revit\Addins\2026\RevitGeminiChat.addin
-```
-
-It points to:
-```
-C:\RevitAss\bin\Debug\RevitGeminiChat_NET8.dll
-```
-
-### Step 4: Launch Revit
-
-1. Open **Autodesk Revit 2026**
-2. Open a project with grids, walls, and levels (or create a new one with some grids)
-3. Go to **Add-Ins** tab → **Revit Gemini Chat** button
-4. The chat window will open and connect to MCP server
-
-## Testing Scenarios
-
-### Test 1: Connection Test
-**Expected**: Chat window shows:
-- ✅ Connected to MCP server!
-- ✅ Ready! You can now chat with your Revit project.
-
-### Test 2: Query - List Grids
-**User message**: "List all grids in the project"
-
-**Expected**: AI responds with list of grid names (e.g., "E2", "E3", "A", "B")
-
-### Test 3: Query - Find Elements Between Grids
-**User message**: "Find all walls between grids E2 and E3 on Level 1"
-
-**Expected**: AI calls `findElementsBetweenGrids` function and responds with:
-- Element count
-- Element details (ID, category, type)
-
-### Test 4: Command - Create Wall
-**User message**: "Create a wall from grid A to grid B on Level 1 with height 3000mm"
-
-**Expected**:
-- AI calls `createWall` function
-- ExternalEvent executes in Revit
-- Wall is created in the project
-- AI responds with confirmation: "✅ Wall created successfully..."
-
-### Test 5: Command - Modify Element
-1. Select an element in Revit
-2. **User message**: "Change the Comments parameter to 'AI Created Wall'"
-
-**Expected**:
-- AI calls `modifyElementParameter`
-- Parameter is updated
-- Confirmation message
+---
 
 ## Project Structure
 
 ```
-c:\RevitAss\
-├── mcp-server/                     # Python MCP Server
-│   ├── config.py                   # Configuration (API keys, ports)
-│   ├── gemini_client.py            # Gemini API integration
-│   ├── websocket_server.py         # WebSocket server (main)
-│   ├── requirements.txt            # Python dependencies
-│   └── tools/
-│       ├── query_tools.py          # Query function declarations
-│       └── command_tools.py        # Command function declarations
-│
-├── Network/                        # Networking components
-│   └── WebSocketClient.cs          # C# WebSocket client
-│
-├── Commands/                       # Revit command execution
-│   ├── CommandExecutor.cs          # Executes Revit API commands
-│   └── RevitCommandHandler.cs      # ExternalEvent handler
-│
-├── RevitContextProvider.cs         # Provides project context & queries
-├── ChatWindow.xaml                 # Chat UI
-├── ChatWindow.xaml.cs              # Chat logic with WebSocket
-├── Command.cs                      # Revit add-in entry point
-├── RevitGeminiChat_NET8.csproj     # .NET 8 project file
-└── README.md                       # This file
-
-└── OldFiles/                       # Deprecated files
-    └── GeminiService.cs            # Old direct API calls (replaced by WebSocket)
+RevitAss/
+├── client/                 # C# Revit Plugin (.NET 8)
+│   ├── src/                # Source code (WPF UI, Revit integration)
+│   ├── installer/          # 1-click installer scripts
+│   ├── Build-Package.ps1   # Production build script
+│   └── Structor.csproj     # Project file
+├── server/                 # Python FastAPI Backend
+│   ├── app/                # Application logic (Agents, Tools, API)
+│   ├── Dockerfile          # Cloud Run container definition
+│   ├── requirements.txt    # Python dependencies
+│   └── .env                # Local secrets
+├── dataconnect/             # Firebase Data Connect (PostgreSQL)
+└── README.md                # This file
 ```
 
-## Configuration
+---
 
-### Gemini API Key
-Located in: `mcp-server/config.py`
+## Local Development Setup
 
-```python
-GEMINI_API_KEY: str = "your_gemini_api_key_here"
-GEMINI_MODEL: str = "gemini-3-pro-preview"
-```
-
-### WebSocket Server
-```python
-HOST: str = "localhost"
-PORT: int = 8765
-```
-
-## Troubleshooting
-
-### Issue: "Failed to connect to MCP server"
-**Solution**:
-1. Ensure Python server is running on `localhost:8765`
-2. Check no firewall is blocking the connection
-3. Verify `websocket_server.py` is running without errors
-
-### Issue: "The file is locked by Autodesk Revit"
-**Solution**: Close Revit completely before rebuilding the plugin
-
-### Issue: "Command functions not working"
-**Solution**: Ensure ExternalEvent is properly initialized in `Command.cs`
-
-### Issue: Python dependencies error
-**Solution**:
+### 1. Server Setup (Python)
 ```bash
-pip install --upgrade google-generativeai websockets pydantic python-dotenv pydantic-settings
+cd server
+pip install -r requirements.txt
+# Configure your .env file with GEMINI_API_KEY and PINECONE_API_KEY
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-### Issue: `AttributeError: module 'google.generativeai' has no attribute 'protos'`
-**Solution**: This has been fixed in `gemini_client.py`. Now uses `google.ai.generativelanguage as glm` instead of `genai.protos`.
+### 2. Client Setup (.NET 8)
+```powershell
+cd client
+# Build and package for testing
+.\Build-Package.ps1
+```
 
-### Issue: WebSocket deprecation warnings
-**Solution**: This has been fixed in `websocket_server.py`. Make sure you have the latest version (removed WebSocketServerProtocol type hints).
+---
 
-## Development Status
+## Production Deployment
 
-### ✅ Completed
-- [x] Python MCP Server with Gemini integration
-- [x] WebSocket communication (Python ↔ C#)
-- [x] C# Revit Plugin with WebSocket client
-- [x] ExternalEvent system for safe Revit operations
-- [x] Query tools (5 functions)
-- [x] Command tools (4 functions)
-- [x] ChatWindow UI with modern design
-- [x] Function calling loop
+### 1. Server (Google Cloud Run)
+The server is deployed to **Google Cloud Run**.
+```bash
+cd server
+gcloud run deploy structor-server --source . --region me-west1
+```
+*(Use `me-west1` for Israel or `us-central1` for USA)*
 
-### 🚧 Next Steps (After Local Testing)
-- [ ] Cloud deployment (AWS/Azure)
-- [ ] User authentication
-- [ ] Autodesk Forge/APS licensing integration
-- [ ] Autodesk App Store submission
-- [ ] Production-grade error handling
-- [ ] Logging and monitoring
-- [ ] Multi-language support (Hebrew/English)
+### 2. Client (Revit Add-in)
+Build the production package:
+```powershell
+cd client
+.\Build-Package.ps1
+```
+This produces `Structor-vX.Y.Z.zip`. Send this to clients. They only need to run **`INSTALL.bat`**.
 
-## Notes
+---
 
-- **Local MVP Focus**: This version is designed for local testing with perfect functionality
-- **Cloud Deployment**: Will be implemented after confirming local testing works perfectly
-- **API Costs**: Currently using developer's Gemini API key (not for production)
+## Documentation Links
+
+- [Client Documentation (Detailed Interface & Tools)](client.md)
+- [Server Documentation (Architecture, API & Deployment)](server.md)
+
+---
+
 - **Revit Version**: Requires Revit 2026 (.NET 8)
 
 ## Contact
 
 For issues or questions, contact the development team.
-
 ---
 
 **Built with ❤️ for Revit Engineers**

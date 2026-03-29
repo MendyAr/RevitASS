@@ -32,6 +32,7 @@ namespace Structor.Commands
         private readonly ElementModifier _elementModifier;
         private readonly ElementCopier _elementCopier;
         private readonly WallProfileModifier _wallProfileModifier;
+        private readonly FloorModifier _floorModifier;
 
         // Deleters
         private readonly ElementDeleter _elementDeleter;
@@ -62,6 +63,7 @@ namespace Structor.Commands
             _elementModifier = new ElementModifier(_doc);
             _elementCopier = new ElementCopier(_doc, _cache);
             _wallProfileModifier = new WallProfileModifier(_doc);
+            _floorModifier = new FloorModifier(_doc);
 
             // Initialize deleters
             _elementDeleter = new ElementDeleter(_doc, _cache);
@@ -140,6 +142,9 @@ namespace Structor.Commands
 
         public string ResetWallProfile(string wallId)
             => _wallProfileModifier.ResetWallProfile(wallId);
+
+        public string SplitMultiLoopFloor(string floorIdStr)
+            => _floorModifier.SplitMultiLoopFloor(floorIdStr);
 
         #endregion
 

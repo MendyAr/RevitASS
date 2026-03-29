@@ -1,5 +1,5 @@
 """
-Transform tools - Moving and rotating elements
+Transform tools - Moving, rotating, and splitting elements
 """
 
 TRANSFORM_TOOLS = [
@@ -45,6 +45,20 @@ TRANSFORM_TOOLS = [
                 }
             },
             "required": ["elementId", "angle"]
+        }
+    },
+    {
+        "name": "splitMultiLoopFloor",
+        "description": "Splits a multi-loop floor into separate floor elements. Each separate boundary loop becomes its own floor element, while nested loops remain as holes. Use when user asks to split a multi-loop floor or separate floor regions.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "floorId": {
+                    "type": "string",
+                    "description": "Floor element ID to split"
+                }
+            },
+            "required": ["floorId"]
         }
     }
 ]

@@ -164,6 +164,11 @@ namespace Structor.Commands
                         args["deltaZ"]?.ToObject<double>() ?? 0
                     );
 
+                case "splitMultiLoopFloor":
+                    return _facade.SplitMultiLoopFloor(
+                        args["floorId"]?.ToString()
+                    );
+
                 case "createDoor":
                     return _facade.CreateDoor(
                         args["wallId"]?.ToString(),

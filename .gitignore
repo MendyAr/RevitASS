@@ -327,5 +327,6 @@ test_request.json
 # Build Artifacts
 # =============================================================================
 *.zip
+client/dist/
 client/nul
 nul

@@ -3,8 +3,12 @@ Configuration for Structor Cloud API Server
 """
 import logging
 from typing import Optional
+from dotenv import load_dotenv
 from pydantic_settings import BaseSettings
 from pydantic import field_validator
+
+# Load environment variables into os.environ
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +39,16 @@ class Settings(BaseSettings):
         if not v or v == "your_gemini_api_key_here":
             raise ValueError(
                 "GEMINI_API_KEY environment variable is required. "
+                "Set it in .env file or Cloud Run secrets."
+            )
+        return v
+
+    @field_validator("PINECONE_API_KEY")
+    @classmethod
+    def validate_pinecone_api_key(cls, v: str) -> str:
+        if not v or v == "your_pinecone_api_key_here":
+            raise ValueError(
+                "PINECONE_API_KEY environment variable is required. "
                 "Set it in .env file or Cloud Run secrets."
             )
         return v

@@ -199,5 +199,127 @@ namespace Structor.Queries.Listing
                 return $"Error listing window types: {ex.Message}";
             }
         }
+
+        /// <summary>
+        /// Lists all floor types available in the project
+        /// </summary>
+        public string ListAllFloorTypes()
+        {
+            try
+            {
+                var floorTypes = new FilteredElementCollector(_doc)
+                    .OfClass(typeof(FloorType))
+                    .Cast<FloorType>()
+                    .OrderBy(ft => ft.Name)
+                    .ToList();
+
+                if (floorTypes.Count == 0) return "No floor types found in the project.";
+
+                var result = new StringBuilder();
+                result.AppendLine($"=== FLOOR TYPES IN PROJECT ===");
+                result.AppendLine($"Total Floor Types: {floorTypes.Count}\n");
+
+                foreach (var ft in floorTypes)
+                {
+                    result.AppendLine($"  • {ft.Name} (IsFoundation: {ft.IsFoundationSlab})");
+                }
+                return result.ToString();
+            }
+            catch (Exception ex) { return $"Error listing floor types: {ex.Message}"; }
+        }
+
+        /// <summary>
+        /// Lists all ceiling types available in the project
+        /// </summary>
+        public string ListAllCeilingTypes()
+        {
+            try
+            {
+                var ceilingTypes = new FilteredElementCollector(_doc)
+                    .OfCategory(BuiltInCategory.OST_Ceilings)
+                    .WhereElementIsElementType()
+                    .OrderBy(ct => ct.Name)
+                    .ToList();
+
+                if (ceilingTypes.Count == 0) return "No ceiling types found in the project.";
+
+                var result = new StringBuilder();
+                result.AppendLine($"=== CEILING TYPES IN PROJECT ===");
+                result.AppendLine($"Total Ceiling Types: {ceilingTypes.Count}\n");
+
+                foreach (var ct in ceilingTypes)
+                {
+                    result.AppendLine($"  • {ct.Name}");
+                }
+                return result.ToString();
+            }
+            catch (Exception ex) { return $"Error listing ceiling types: {ex.Message}"; }
+        }
+
+        /// <summary>
+        /// Lists all structural beam types available in the project
+        /// </summary>
+        public string ListAllBeamTypes()
+        {
+            try
+            {
+                var beamTypes = new FilteredElementCollector(_doc)
+                    .OfClass(typeof(FamilySymbol))
+                    .OfCategory(BuiltInCategory.OST_StructuralFraming)
+                    .Cast<FamilySymbol>()
+                    .OrderBy(fs => fs.FamilyName)
+                    .ThenBy(fs => fs.Name)
+                    .ToList();
+
+                if (beamTypes.Count == 0) return "No beam types found in the project.";
+
+                var result = new StringBuilder();
+                result.AppendLine($"=== BEAM TYPES IN PROJECT ===");
+                result.AppendLine($"Total Beam Types: {beamTypes.Count}\n");
+
+                var groupedByFamily = beamTypes.GroupBy(dt => dt.FamilyName);
+                foreach (var family in groupedByFamily)
+                {
+                    result.AppendLine($"▶ Family: {family.Key}");
+                    foreach (var type in family) result.AppendLine($"  • {type.Name}");
+                    result.AppendLine();
+                }
+                return result.ToString();
+            }
+            catch (Exception ex) { return $"Error listing beam types: {ex.Message}"; }
+        }
+
+        /// <summary>
+        /// Lists all structural column types available in the project
+        /// </summary>
+        public string ListAllColumnTypes()
+        {
+            try
+            {
+                var columnTypes = new FilteredElementCollector(_doc)
+                    .OfClass(typeof(FamilySymbol))
+                    .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                    .Cast<FamilySymbol>()
+                    .OrderBy(fs => fs.FamilyName)
+                    .ThenBy(fs => fs.Name)
+                    .ToList();
+
+                if (columnTypes.Count == 0) return "No column types found in the project.";
+
+                var result = new StringBuilder();
+                result.AppendLine($"=== COLUMN TYPES IN PROJECT ===");
+                result.AppendLine($"Total Column Types: {columnTypes.Count}\n");
+
+                var groupedByFamily = columnTypes.GroupBy(dt => dt.FamilyName);
+                foreach (var family in groupedByFamily)
+                {
+                    result.AppendLine($"▶ Family: {family.Key}");
+                    foreach (var type in family) result.AppendLine($"  • {type.Name}");
+                    result.AppendLine();
+                }
+                return result.ToString();
+            }
+            catch (Exception ex) { return $"Error listing column types: {ex.Message}"; }
+        }
     }
 }

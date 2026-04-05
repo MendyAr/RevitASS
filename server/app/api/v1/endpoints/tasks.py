@@ -278,6 +278,11 @@ async def _run_v3_agent(
     # Load conversation history from Data Connect for context continuity
     history = await _load_conversation_history(repo, conversation_id)
 
+    from ....agents_v3.prompts import SYSTEM_PROMPT
+    final_system_prompt = SYSTEM_PROMPT
+    if project_context:
+        final_system_prompt = f"{SYSTEM_PROMPT}\n\n{project_context}"
+
     # Process with single LLM + Pinecone tool selection
     try:
         result = await llm.process(
@@ -285,6 +290,7 @@ async def _run_v3_agent(
             user_message=user_message,
             task_id=task_id,
             history=history,  # Pass loaded conversation history
+            system_prompt=final_system_prompt,
             top_k_tools=30
         )
 

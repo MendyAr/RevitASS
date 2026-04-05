@@ -677,10 +677,27 @@ namespace Structor
             try
             {
                 string projectContext = _queryFacade.GetProjectContext();
+                string selectionContext = _queryFacade.GetSelectedElementsContext();
+                string activeViewContext = _queryFacade.GetActiveViewContext();
+                string elementCountsContext = _queryFacade.GetElementMassCountsContext();
+                
+                string enhancedUserText = userText;
+                if (!string.IsNullOrWhiteSpace(selectionContext) || 
+                    !string.IsNullOrWhiteSpace(activeViewContext) || 
+                    !string.IsNullOrWhiteSpace(elementCountsContext))
+                {
+                    enhancedUserText += "\n\n--- CURRENT CONTEXT ---\n";
+                    if (!string.IsNullOrWhiteSpace(activeViewContext)) 
+                        enhancedUserText += activeViewContext + "\n";
+                    if (!string.IsNullOrWhiteSpace(elementCountsContext)) 
+                        enhancedUserText += elementCountsContext + "\n";
+                    if (!string.IsNullOrWhiteSpace(selectionContext)) 
+                        enhancedUserText += selectionContext;
+                }
 
                 var taskInfo = await _taskApiClient.CreateTaskAsync(
                     _apiClient.SessionId,
-                    userText,
+                    enhancedUserText,
                     projectContext,
                     _cancellationTokenSource.Token
                 );

@@ -95,6 +95,38 @@ namespace Structor.Queries.Context
         }
 
         /// <summary>
+        /// Gets the current element mass counts across all major categories
+        /// </summary>
+        public string GetElementMassCountsContext()
+        {
+            var countContext = new StringBuilder();
+            countContext.AppendLine("ELEMENT COUNTS:");
+            var elementCounts = GetElementCounts();
+            
+            bool hasElements = false;
+            foreach (var kvp in elementCounts.OrderByDescending(x => x.Value))
+            {
+                if (kvp.Value > 0)
+                {
+                    countContext.AppendLine($"- {kvp.Key}: {kvp.Value}");
+                    hasElements = true;
+                }
+            }
+            
+            return hasElements ? countContext.ToString() : "ELEMENT COUNTS: 0 (Empty Project)";
+        }
+
+        /// <summary>
+        /// Gets basic info about the user's currently focused view tab
+        /// </summary>
+        public string GetActiveViewContext()
+        {
+            if (_uidoc == null || _uidoc.ActiveView == null) return "";
+            var view = _uidoc.ActiveView;
+            return $"ACTIVE VIEW: {view.Name} (ID: {view.Id.Value}, Type: {view.ViewType})";
+        }
+
+        /// <summary>
         /// Generates a comprehensive context string about the current project
         /// </summary>
         public string GetProjectContext()
@@ -110,13 +142,7 @@ namespace Structor.Queries.Context
             context.AppendLine($"- Is Workshared: {_doc.IsWorkshared}");
             context.AppendLine();
 
-            context.AppendLine("ELEMENT COUNTS:");
-            var elementCounts = GetElementCounts();
-            foreach (var kvp in elementCounts.OrderByDescending(x => x.Value))
-            {
-                context.AppendLine($"- {kvp.Key}: {kvp.Value}");
-            }
-            context.AppendLine();
+
 
             context.AppendLine("LEVELS:");
             var levels = GetLevelsList();

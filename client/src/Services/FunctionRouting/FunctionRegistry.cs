@@ -19,15 +19,24 @@ namespace Structor.Services.FunctionRouting
             "getElementDetails",
             "findElementsByDimensions",
 
-            // Listing
-            "listAllGrids",
-            "listAllLevels",
+            // Element type listing
             "listAllWallTypes",
             "listAllDoorTypes",
             "listAllWindowTypes",
+            "listAllFloorTypes",
+            "listAllCeilingTypes",
+            "listAllBeamTypes",
+            "listAllColumnTypes",
+
+            // Listing
+            "listAllGrids",
+            "listAllLevels",
+
 
             // Project info
             "getProjectStatistics",
+            "getProjectContext",
+            "getSelectedElementsContext",
 
             // Wall queries
             "getWallsByType",

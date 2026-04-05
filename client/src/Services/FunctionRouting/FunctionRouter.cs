@@ -130,6 +130,24 @@ namespace Structor.Services.FunctionRouting
                 case "listAllWindowTypes":
                     return _queryFacade.ListAllWindowTypes();
 
+                case "listAllFloorTypes":
+                    return _queryFacade.ListAllFloorTypes();
+
+                case "listAllCeilingTypes":
+                    return _queryFacade.ListAllCeilingTypes();
+
+                case "listAllBeamTypes":
+                    return _queryFacade.ListAllBeamTypes();
+
+                case "listAllColumnTypes":
+                    return _queryFacade.ListAllColumnTypes();
+
+                case "getProjectContext":
+                    return _queryFacade.GetProjectContext();
+
+                case "getSelectedElementsContext":
+                    return _queryFacade.GetSelectedElementsContext();
+
                 case "calculateElementVolume":
                     return _queryFacade.CalculateElementVolume(
                         args["categoryName"]?.ToString(),

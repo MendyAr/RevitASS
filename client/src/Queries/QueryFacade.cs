@@ -165,14 +165,27 @@ namespace Structor.Queries
         #region Convenience Methods - Context
 
         /// <summary>
-        /// Gets the project context information
+        /// Gets the project context information, including currently selected elements
         /// </summary>
-        public string GetProjectContext() => ProjectContext.GetProjectContext();
+        public string GetProjectContext() 
+        {
+            return ProjectContext.GetProjectContext();
+        }
 
         /// <summary>
         /// Gets context for currently selected elements
         /// </summary>
         public string GetSelectedElementsContext() => ProjectContext.GetSelectedElementsContext();
+
+        /// <summary>
+        /// Gets internal info about the currently active view tab
+        /// </summary>
+        public string GetActiveViewContext() => ProjectContext.GetActiveViewContext();
+
+        /// <summary>
+        /// Gets the element mass counts for all major categories (mutates on element creation)
+        /// </summary>
+        public string GetElementMassCountsContext() => ProjectContext.GetElementMassCountsContext();
 
         /// <summary>
         /// Gets project statistics
@@ -243,6 +256,26 @@ namespace Structor.Queries
         /// Lists all window types in the project
         /// </summary>
         public string ListAllWindowTypes() => TypeLister.ListAllWindowTypes();
+
+        /// <summary>
+        /// Lists all floor types in the project
+        /// </summary>
+        public string ListAllFloorTypes() => TypeLister.ListAllFloorTypes();
+
+        /// <summary>
+        /// Lists all ceiling types in the project
+        /// </summary>
+        public string ListAllCeilingTypes() => TypeLister.ListAllCeilingTypes();
+
+        /// <summary>
+        /// Lists all beam types in the project
+        /// </summary>
+        public string ListAllBeamTypes() => TypeLister.ListAllBeamTypes();
+
+        /// <summary>
+        /// Lists all column types in the project
+        /// </summary>
+        public string ListAllColumnTypes() => TypeLister.ListAllColumnTypes();
 
         #endregion
 
